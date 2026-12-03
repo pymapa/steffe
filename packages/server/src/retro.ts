@@ -173,7 +173,7 @@ export class RetroManager {
     if (sandbox && !isInside(projectWorktrees(project.id), dir)) {
       throw new Error(`this task is from before ${project.name} got a sandbox, and its folder isn't shared into it`);
     }
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
     await mkdir(join(dir, 'agents'), { recursive: true });
 
     const timelines: AgentTimeline[] = [];
@@ -341,12 +341,15 @@ export class RetroManager {
       await mkdir(RETROS_DIR, { recursive: true });
       await writeFileAtomic(join(RETROS_DIR, `${record.id}.json`), JSON.stringify(record, null, 2));
       this.tasks.setRetro(taskId, { state: 'done', startedAt: r.startedAt, recordId: record.id, error: null });
-      // The transcripts were only copies for the facilitator.
-      await rm(r.dir, { recursive: true, force: true });
     } catch (err) {
       this.tasks.setRetro(taskId, { state: 'failed', startedAt: r.startedAt, recordId: null, error: `could not store the retro: ${String(err)}` });
     }
+    // The session runs in the folder: on Windows it can't be removed while the process holds it as its cwd.
     this.sessions.remove(s.id);
+    // The transcripts were only copies for the facilitator. Cleanup only: the retro is stored either way.
+    await rm(r.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }).catch((err) =>
+      console.error(`[steffe] could not remove the retro folder ${r.dir}:`, err),
+    );
   }
 
   private onExit(taskId: string, s: ManagedSession): void {
