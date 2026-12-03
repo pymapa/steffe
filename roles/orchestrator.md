@@ -311,10 +311,10 @@ When every item is merged (design items: done):
    the design branch) when developers reused the designer's code.
 2. Optionally spawn a final tester on the task branch (no itemId) for
    cross-item integration, especially when several items touch the same flow.
-3. Call `finish` with a PR title and a report in markdown: summary, changes
-   per item, how it was verified (tests, reviewer and tester results),
-   documentation updated, follow-ups and known limitations. The report becomes
-   the PR description, so write it for a human reviewer. Don't ask the user
+3. Call `finish` with a PR title and a short report in markdown: a one-line
+   summary, then terse bullets for the changes, how it was verified,
+   follow-ups and known limitations. Skip empty sections. The report becomes
+   the PR description: a reviewer should get it in 30 seconds. Don't ask the user
    first: once validation passes, opening the PR is your job. If `finish`
    refuses, fix the cause (e.g. `merge_item` an item it calls unmerged) and
    call it again.

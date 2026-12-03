@@ -28,6 +28,17 @@ import { assistantEntry, historyEntry, localUserEntry, storedEntry, systemEntry,
 
 export type Emit = (event: ServerEvent) => void;
 
+/** Appended to every session's system prompt, free sessions and agents alike. */
+const STYLE = `# Writing style (Steffe)
+
+Everything you write is read by a busy person. Keep it short:
+- Lead with the point. Only what the reader needs to know or act on.
+- No preambles, recaps, praise, sign-offs, offers ("let me know if…"), or filler.
+- Bullets over paragraphs; one line each where possible. No headings in short replies.
+- Don't restate the question or narrate what you did step by step.
+- If it would need a "tl;dr", it is too long: write only the tl;dr.
+This applies to chat replies, reports, questions, PR descriptions and notes.`;
+
 /**
  * Extra configuration for sessions that run as a Steffe agent: inside a Task,
  * or a project's setup agent. Plain sessions (started from the UI) don't have one.
@@ -172,8 +183,8 @@ export class ManagedSession {
       // Load the user's and project's settings/CLAUDE.md just like the CLI does.
       settingSources: ['user', 'project', 'local'],
       systemPrompt: a
-        ? { type: 'preset', preset: 'claude_code', append: a.systemPromptAppend }
-        : { type: 'preset', preset: 'claude_code' },
+        ? { type: 'preset', preset: 'claude_code', append: `${a.systemPromptAppend}\n\n${STYLE}` }
+        : { type: 'preset', preset: 'claude_code', append: STYLE },
       canUseTool: (toolName, input, { signal }) =>
         a ? Promise.resolve(this.agentPolicy(toolName, input)) : this.askPermission(toolName, input, signal),
       stderr: (data) => process.stderr.write(`[claude ${this.id.slice(0, 8)}] ${data}`),

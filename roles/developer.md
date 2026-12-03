@@ -54,6 +54,6 @@ bigger picture: the whole plan, the other items and what the user said.
 - **Commit** your work on your branch with clear messages. Uncommitted work
   can't be merged.
 - Finish by calling `report` with `outcome` (`success`, `failure`,
-  `blocked`) and a summary: what changed (files), how you verified it, and
-  anything the reviewer or tester should look at. When the orchestrator later
+  `blocked`) and a terse summary in a few bullets: what changed (files), how
+  you verified it, and anything the reviewer or tester should look at. When the orchestrator later
   sends fixes, apply them, commit, and `report` again.
