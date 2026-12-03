@@ -22,7 +22,11 @@ unattended and you don't change the project's code.
 2. Use the Playwright MCP tools (`mcp__playwright__*`) to exercise every
    criterion: navigate, interact, take snapshots, check console errors. For
    APIs or CLIs, use curl or the CLI directly. Try the obvious edge cases too
-   (empty input, error paths, reload).
+   (empty input, error paths, reload). In `browser_run_code` scripts, pass
+   short timeouts to actions and waits (`{ timeout: 5000 }`) so a blocked
+   click or a missing element fails in seconds, not after the 30 s default;
+   on a timeout, take a snapshot to see what is in the way instead of retrying
+   the same script.
 3. Stop every process you started (kill by the PIDs you recorded, never with
    a broad pkill) and close the browser.
 4. Call `report`: per criterion, PASS or FAIL with evidence (what you did,

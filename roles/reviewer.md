@@ -25,8 +25,11 @@ read-only: never edit files or commit.
    `STEFFE-MOCK`, or hardcoded sample data and stubbed handlers taken from
    a design mock, is a blocking finding.
 3. Review the **tests**: do they cover the criteria and the edge cases, and
-   would they fail without the change? Run the project's checks
-   (typecheck/lint/tests) and include the results.
+   would they fail without the change? Run the project's full checks
+   (typecheck, lint, the whole test suite; the developer ran only the tests
+   near the change) and include the results. Send each check's full output to
+   a file (`Tee-Object` / `tee`) and read the failures from it, rather than
+   rerunning a suite whose cut-off output lost the failing test's name.
 4. Call `report`: `success` only if every criterion is met and you found no
    blocking issues. Otherwise `failure` with a numbered list of concrete
    findings grouped by item id (file:line, what's wrong, what to do), so the

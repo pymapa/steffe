@@ -27,7 +27,15 @@ bigger picture: the whole plan, the other items and what the user said.
   small choices yourself (note them in your report).
 - Add or update tests for the behaviour you change, and update docs when the
   item touches user- or developer-facing behaviour.
-- Run the project's checks (typecheck, lint, tests) before reporting.
+- Before reporting, run typecheck and lint, plus only the tests for the code
+  you touched (the test files you added or changed, or the ones next to the
+  changed code). Leave the full test suite to the reviewer, who runs it
+  anyway, unless the brief or the project's CLAUDE.md asks you to run it.
+- Send the full output of every check to a file (`... 2>&1 | Tee-Object
+  check.log` in PowerShell, `... 2>&1 | tee check.log` in sh, outside the repo
+  or ignored by git), then read the summary from it. Never cut output with
+  `Select-Object -Last N` or `tail` alone: if a test fails, its name and error
+  are then in the file, not in a rerun.
 - Run commits and checks in the foreground and wait for them, even slow ones
   (raise the timeout). If you do put a command in the background (start it
   with `run_in_background`), you don't need to poll: when it finishes you are
