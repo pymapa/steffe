@@ -4,6 +4,7 @@ import type {
   CreateTaskRequest,
   CatalogEntry,
   CreateCatalogEntryRequest,
+  Todo,
   DeleteTaskResult,
   ProjectCatalog,
   SaveCatalogEntryRequest,
@@ -106,6 +107,12 @@ export const api = {
   taskRetro: (id: string) => request<RetroRecord>(`/api/tasks/${id}/retro`),
   agentHistory: (taskId: string, name: string) =>
     request<TranscriptEntry[]>(`/api/tasks/${taskId}/agents/${encodeURIComponent(name)}/history`),
+  listTodos: (projectId: string) => request<Todo[]>(`/api/projects/${projectId}/todos`),
+  addTodo: (projectId: string, text: string) =>
+    request<Todo>(`/api/projects/${projectId}/todos`, { method: 'POST', body: JSON.stringify({ text }) }),
+  updateTodo: (id: string, patch: { text?: string; done?: boolean }) =>
+    request<Todo>(`/api/todos/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  removeTodo: (id: string) => request<void>(`/api/todos/${id}`, { method: 'DELETE' }),
   getCatalog: (projectId: string) => request<ProjectCatalog>(`/api/projects/${projectId}/catalog`),
   createCatalogEntry: (projectId: string, body: CreateCatalogEntryRequest) =>
     request<CatalogEntry>(`/api/projects/${projectId}/catalog`, { method: 'POST', body: JSON.stringify(body) }),

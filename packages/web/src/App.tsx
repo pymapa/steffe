@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { useSteffe } from './lib/useSteffe';
 import { usePullRequests } from './lib/usePullRequests';
 import { useCatalog } from './lib/useCatalog';
+import { useTodos } from './lib/useTodos';
+import { TodoView } from './components/TodoView';
 import { CatalogView } from './components/CatalogView';
 import { NewCatalogForm } from './components/NewCatalogForm';
 import { api } from './lib/api';
@@ -42,6 +44,7 @@ export function App() {
   const project = state.projects.find((p) => p.id === projectId) ?? null;
   const prs = usePullRequests(project?.id ?? null);
   const { catalog, reload: reloadCatalog } = useCatalog(project?.id ?? null);
+  const { todos, reload: reloadTodos } = useTodos(project?.id ?? null);
   const selection: Selection = (project && selections[project.id]) || { kind: 'new-task' };
   const session = selection.kind === 'session' ? state.sessions.find((s) => s.id === selection.id) ?? null : null;
   const task = selection.kind === 'task' ? state.tasks.find((t) => t.id === selection.id) ?? null : null;
@@ -134,6 +137,10 @@ export function App() {
     );
   } else if (selection.kind === 'sandbox') {
     main = <SandboxView key={project.id} project={project} sandbox={sandbox} onFirstChoice={() => select({ kind: 'setup' })} />;
+  } else if (selection.kind === 'todos') {
+    main = (
+      <TodoView key={project.id} project={project} todos={todos} reload={reloadTodos} onTaskStarted={(t) => select({ kind: 'task', id: t.id })} />
+    );
   } else if (selection.kind === 'catalog') {
     const list = selection.entryKind === 'agent' ? catalog?.agents : catalog?.skills;
     const entry = list?.find((e) => e.source === selection.source && e.name === selection.name);
@@ -211,6 +218,7 @@ export function App() {
             tasks={state.tasks}
             permissions={state.permissions}
             catalog={catalog}
+            todos={todos}
             sandbox={sandbox}
             selection={selection}
             onSelect={(sel) => select(sel)}

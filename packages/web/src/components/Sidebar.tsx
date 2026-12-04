@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { CatalogEntry, PermissionRequest, Project, ProjectCatalog, SandboxStatus, SessionSummary, Task } from '@steffe/shared';
+import type { CatalogEntry, PermissionRequest, Project, ProjectCatalog, SandboxStatus, SessionSummary, Task, Todo } from '@steffe/shared';
 import { STATUS_LABEL, taskStatus } from '../lib/taskStatus';
 import { setupSession } from './SetupView';
 
@@ -12,6 +12,7 @@ export type Selection =
   | { kind: 'session'; id: string }
   | { kind: 'setup' }
   | { kind: 'sandbox' }
+  | { kind: 'todos' }
   | { kind: 'catalog'; entryKind: CatalogEntry['kind']; source: CatalogEntry['source']; name: string; edit?: boolean }
   | { kind: 'new-catalog'; entryKind: CatalogEntry['kind'] };
 
@@ -21,6 +22,7 @@ interface Props {
   tasks: Task[];
   permissions: PermissionRequest[];
   catalog: ProjectCatalog | null;
+  todos: Todo[] | null;
   sandbox: SandboxStatus | null;
   selection: Selection | null;
   onSelect: (sel: Selection) => void;
@@ -133,6 +135,22 @@ export function Sidebar(p: Props) {
     );
   };
 
+  const todoEntry = () => {
+    const open = p.todos?.filter((t) => !t.done) ?? [];
+    return (
+      <ul className="session-list setup-entry">
+        <li className={`session-item ${p.selection?.kind === 'todos' ? 'selected' : ''}`} onClick={() => p.onSelect({ kind: 'todos' })}
+          title="This project's todo list">
+          <div className="row">
+            <span className="title">Todo</span>
+            {open.length > 0 && <span className="muted">{open.length}</span>}
+          </div>
+          <div className="meta"><span className="status-detail">{open[0]?.text ?? (p.todos ? 'Nothing to do' : 'Loading…')}</span></div>
+        </li>
+      </ul>
+    );
+  };
+
   const sandboxEntry = () => {
     const state = p.sandbox?.state;
     const unchosen = p.project.isolagentFlavor === undefined;
@@ -221,6 +239,7 @@ export function Sidebar(p: Props) {
           })}
         </ul>
       )}
+      {todoEntry()}
       {setupEntry()}
       {sandboxEntry()}
       {catalogSection('agent', 'Agents', p.catalog?.agents)}

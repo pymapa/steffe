@@ -8,6 +8,8 @@ import type {
   TaskMessageRequest,
   DeleteTaskResult,
   CreateCatalogEntryRequest,
+  CreateTodoRequest,
+  UpdateTodoRequest,
   SaveCatalogEntryRequest,
   CreateProjectRequest,
   OpenProjectResult,
@@ -23,6 +25,7 @@ import type {
 } from '@steffe/shared';
 import { SessionManager } from './sessionManager.js';
 import { ProjectStore } from './projects.js';
+import { TodoStore } from './todos.js';
 import { listDirectories } from './fs.js';
 import { readFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
@@ -40,6 +43,7 @@ import { Sandboxes, listFlavors, projectAt } from './isolagent.js';
 
 const manager = new SessionManager();
 const projects = new ProjectStore();
+const todos = new TodoStore();
 const sandboxes = new Sandboxes(projects, (event) => manager.broadcast(event));
 routeGit((cwd) => sandboxes.gitRunner(cwd));
 routeGh((cwd) => projectAt(projects, cwd)?.githubUser);
@@ -126,6 +130,7 @@ app.delete('/api/projects/:id', async (c) => {
   const gone = projects.get(id);
   if (gone?.isolagentFlavor) await sandboxes.forget(gone);
   if (!(await projects.remove(id))) return c.json({ error: 'not found' }, 404);
+  await todos.removeProject(id);
   manager.broadcast({ type: 'project.removed', projectId: id });
   return c.body(null, 204);
 });
@@ -228,6 +233,36 @@ app.get('/api/projects/:id/prs', async (c) => {
   // A task is named after its pull request, and follows when the PR is retitled.
   tasks.followPrs(listing.prs);
   return c.json(listing);
+});
+
+app.get('/api/projects/:id/todos', (c) => {
+  const project = projects.get(c.req.param('id'));
+  if (!project) return c.json({ error: 'not found' }, 404);
+  return c.json(todos.list(project.id));
+});
+
+app.post('/api/projects/:id/todos', async (c) => {
+  const project = projects.get(c.req.param('id'));
+  if (!project) return c.json({ error: 'not found' }, 404);
+  try {
+    return c.json(await todos.add(project.id, ((await c.req.json()) as CreateTodoRequest).text ?? ''), 201);
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+  }
+});
+
+app.patch('/api/todos/:id', async (c) => {
+  try {
+    const todo = await todos.update(c.req.param('id'), (await c.req.json()) as UpdateTodoRequest);
+    return todo ? c.json(todo) : c.json({ error: 'not found' }, 404);
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+  }
+});
+
+app.delete('/api/todos/:id', async (c) => {
+  if (!(await todos.remove(c.req.param('id')))) return c.json({ error: 'not found' }, 404);
+  return c.body(null, 204);
 });
 
 app.get('/api/projects/:id/catalog', async (c) => {
@@ -524,6 +559,7 @@ wss.on('connection', (ws) => {
 });
 
 await projects.load();
+await todos.load();
 await sandboxes.adopt();
 await tasks.load();
 void tasks.followStoredPrs();

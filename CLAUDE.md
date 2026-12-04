@@ -25,6 +25,10 @@ documents, archives, text or PDFs too large to inline; up to 30 MB) is saved
 under the project's worktrees folder (`attachments.ts`, `.attachments/`, pruned
 after a month) and the session gets its path to open with its own tools.
 
+Each project also has a plain todo list (`Todo`, `packages/server/src/todos.ts`,
+all projects in `~/.steffe/todos.json`; `TodoView.tsx`). A todo can start an
+orchestrator session with its text as the request.
+
 Tasks (`packages/server/src/tasks.ts`, persisted in `~/.steffe/tasks/`) are
 teams of agent sessions working in git worktrees under `~/.steffe/worktrees/`.
 The orchestrator is the user's only contact and the hub: it starts every task

@@ -664,3 +664,26 @@ export interface ProjectCatalog {
   agents: CatalogEntry[];
   skills: CatalogEntry[];
 }
+
+// --- Todos ----------------------------------------------------------------------
+
+/** A line on a project's todo list (persisted in ~/.steffe/todos.json). */
+export interface Todo {
+  id: string;
+  projectId: string;
+  text: string;
+  done: boolean;
+  createdAt: string;
+  doneAt?: string;
+}
+
+/** Request body for POST /api/projects/:id/todos */
+export interface CreateTodoRequest {
+  text: string;
+}
+
+/** Request body for PATCH /api/todos/:id */
+export interface UpdateTodoRequest {
+  text?: string;
+  done?: boolean;
+}
