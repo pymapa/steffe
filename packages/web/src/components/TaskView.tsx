@@ -25,6 +25,8 @@ const COLUMNS: { title: string; statuses: WorkItem['status'][] }[] = [
   { title: 'Done', statuses: ['merged', 'done'] },
 ];
 
+const VALIDATOR_ROLES = new Set(['reviewer', 'tester']);
+
 export function TaskView({ task, sessions, transcripts, permissions, ensureTranscript }: Props) {
   const leftW = useResizable({ key: 'taskLeft', initial: 45, min: 20, max: 80, unit: '%', dir: 1 });
   // The orchestrator is the user's only contact; every other agent runs autonomously.
@@ -38,6 +40,10 @@ export function TaskView({ task, sessions, transcripts, permissions, ensureTrans
   const [deleteBranches, setDeleteBranches] = useState(false);
   const [designOpen, setDesignOpen] = useState(false);
   const designPending = !!task.question?.images?.length;
+  // Reviewers/testers started without an item check the whole task branch; no item card holds them.
+  const branchValidators = task.agents.filter(
+    (a) => !a.itemId && VALIDATOR_ROLES.has(a.role) && a.state !== 'closed' && a.busy,
+  );
 
   useEffect(() => setAgentName(defaultAgent), [task.id, defaultAgent]);
   const sendAnswer = () =>
@@ -261,9 +267,13 @@ export function TaskView({ task, sessions, transcripts, permissions, ensureTrans
                   {COLUMNS.map((col) => {
                     const colItems = items.filter((i) => col.statuses.includes(i.status));
                     if (col.title === 'Blocked' && colItems.length === 0) return null;
+                    const branchCheck = col.title === 'Validating' && branchValidators.length > 0;
                     return (
                       <div key={col.title} className="board-col">
-                        <div className="board-col-title">{col.title} <span className="muted">{colItems.length}</span></div>
+                        <div className="board-col-title">
+                          {col.title} <span className="muted">{colItems.length + (branchCheck ? 1 : 0)}</span>
+                        </div>
+                        {branchCheck && <BranchCheckCard task={task} agents={branchValidators} onAgent={setAgentName} />}
                         {colItems.map((i) => <ItemCard key={i.id} item={i} task={task} onAgent={setAgentName} />)}
                       </div>
                     );
@@ -541,6 +551,29 @@ function ItemCard({ item, task, onAgent }: { item: WorkItem; task: Task; onAgent
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Validation of the whole task branch (a final review or test), shown while it runs. */
+function BranchCheckCard({ task, agents, onAgent }: { task: Task; agents: TaskAgent[]; onAgent: (name: string) => void }) {
+  return (
+    <div className="item-card item-in_review">
+      <div className="item-head">
+        <span className="mono muted">{task.branch ?? 'task branch'}</span>
+        <span className="pill item-status-in_review">in review</span>
+      </div>
+      <div className="item-title">Whole task branch</div>
+      <div className="item-meta">
+        {[...new Set(agents.map((a) => a.role))].map((r) => <span key={r} className="pill">{r}</span>)}
+      </div>
+      <div className="item-agents">
+        {agents.map((a) => (
+          <button key={a.name} className="link" onClick={() => onAgent(a.name)}>
+            {a.name}{a.pendingQuestion ? ' (asking)' : ' …'}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
