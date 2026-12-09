@@ -24,6 +24,9 @@ files), turned into content blocks in `inputQueue.ts`. Any other file (Office
 documents, archives, text or PDFs too large to inline; up to 30 MB) is saved
 under the project's worktrees folder (`attachments.ts`, `.attachments/`, pruned
 after a month) and the session gets its path to open with its own tools.
+Typing `/` in a chat lists the skills the user can invoke (`loadSlashSkills` in
+`catalog.ts`, `GET /api/projects/:id/skills`): Steffe's (task agents only),
+the project's and the user's, including enabled Claude Code plugins' skills.
 
 Each project also has a plain todo list (`Todo`, `packages/server/src/todos.ts`,
 all projects in `~/.steffe/todos.json`; `TodoView.tsx`). A todo can start an

@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Attachment, PermissionRequest, SessionSummary, TranscriptEntry } from '@steffe/shared';
 import { api } from '../lib/api';
 import { useModels } from '../lib/useModels';
+import { useProjectSkills } from '../lib/useSkills';
 import { Transcript } from './Transcript';
 
 interface Props {
@@ -71,6 +72,7 @@ export function SessionView({ session, transcript, permissions, compact, onSend,
       <Composer
         onSend={onSend ?? ((text, attachments) => api.sendMessage(session.id, text, attachments))}
         disabledReason={sendable ? null : `Session is ${session.status}`}
+        steffeSkills={session.taskId != null}
       />
     </div>
   );
@@ -166,12 +168,20 @@ async function loadFile(file: File): Promise<Attachment> {
   return { mediaType: inline ? 'text/plain' : 'application/octet-stream', data, name };
 }
 
-export function Composer({ onSend, disabledReason, autoFocus }: {
+export function Composer({ onSend, disabledReason, autoFocus, steffeSkills }: {
   onSend: (text: string, attachments: Attachment[]) => Promise<unknown>;
   disabledReason: string | null;
   autoFocus?: boolean;
+  /** The session has Steffe's plugin skills (task agents): list them in the `/` menu too. */
+  steffeSkills?: boolean;
 }) {
   const [draft, setDraft] = useState('');
+  const input = useRef<HTMLTextAreaElement>(null);
+  const menu = useSlashMenu(draft, !!steffeSkills);
+  const pick = (command: string) => {
+    setDraft(`/${command} `);
+    input.current?.focus();
+  };
   const [images, setImages] = useState<Attachment[]>([]);
   const picker = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -244,6 +254,27 @@ export function Composer({ onSend, disabledReason, autoFocus }: {
             ))}
           </div>
         )}
+        {menu.open && (
+          <ul className="slash-menu" role="listbox">
+            {menu.options.map((o, i) => (
+              <li
+                key={`${o.source}:${o.command}`}
+                role="option"
+                aria-selected={i === menu.active}
+                className={i === menu.active ? 'active' : ''}
+                onMouseEnter={() => menu.setActive(i)}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  pick(o.command);
+                }}
+              >
+                <span className="mono">/{o.command}</span>
+                <span className="slash-desc">{o.description}</span>
+                <span className={`pill slash-source source-${o.source}`}>{menu.label(o.source)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
         <textarea
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -254,7 +285,27 @@ export function Composer({ onSend, disabledReason, autoFocus }: {
               void attach(files);
             }
           }}
+          ref={input}
           onKeyDown={(e) => {
+            if (menu.open && !e.nativeEvent.isComposing) {
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                menu.move(e.key === 'ArrowDown' ? 1 : -1);
+                return;
+              }
+              // Enter on a fully typed command sends it, like Claude Code.
+              const exact = draft === `/${menu.options[menu.active].command}`;
+              if ((e.key === 'Enter' && !e.shiftKey && !exact) || e.key === 'Tab') {
+                e.preventDefault();
+                pick(menu.options[menu.active].command);
+                return;
+              }
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                menu.dismiss();
+                return;
+              }
+            }
             // Enter sends; Shift+Enter is a new line. Ignore Enter that confirms an IME composition.
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
           }}
@@ -278,4 +329,35 @@ export function Composer({ onSend, disabledReason, autoFocus }: {
       <button className="primary" onClick={send} disabled={!enabled || (!draft.trim() && !images.length)}>Send</button>
     </footer>
   );
+}
+
+/** The `/` menu: open while the draft is a slash and a partial skill name, nothing else. */
+function useSlashMenu(draft: string, withSteffe: boolean) {
+  const { skills, projectName, reload } = useProjectSkills();
+  const [active, setActive] = useState(0);
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const query = /^\/(\S*)$/.exec(draft)?.[1]?.toLowerCase() ?? null;
+  const options =
+    query == null
+      ? []
+      : skills
+          .filter((s) => (withSteffe || s.source !== 'steffe') && s.command.toLowerCase().includes(query))
+          .sort((a, b) => Number(!a.command.toLowerCase().startsWith(query)) - Number(!b.command.toLowerCase().startsWith(query)));
+  const open = query != null && dismissed !== draft && options.length > 0;
+  const opening = query != null;
+
+  useEffect(() => {
+    if (opening) reload();
+  }, [opening, reload]);
+  useEffect(() => setActive(0), [query]);
+
+  return {
+    open,
+    options,
+    active: Math.min(active, Math.max(options.length - 1, 0)),
+    setActive,
+    move: (d: number) => setActive((a) => (a + d + options.length) % options.length),
+    dismiss: () => setDismissed(draft),
+    label: (source: string) => (source === 'project' ? projectName || 'project' : source),
+  };
 }

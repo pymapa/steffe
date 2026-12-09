@@ -8,6 +8,7 @@ import type {
   DeleteTaskResult,
   ProjectCatalog,
   SaveCatalogEntryRequest,
+  SlashSkill,
   PullRequestDetail,
   PullRequestListing,
   RetroRecord,
@@ -113,6 +114,7 @@ export const api = {
   updateTodo: (id: string, patch: { text?: string; done?: boolean }) =>
     request<Todo>(`/api/todos/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   removeTodo: (id: string) => request<void>(`/api/todos/${id}`, { method: 'DELETE' }),
+  getSkills: (projectId: string) => request<SlashSkill[]>(`/api/projects/${projectId}/skills`),
   getCatalog: (projectId: string) => request<ProjectCatalog>(`/api/projects/${projectId}/catalog`),
   createCatalogEntry: (projectId: string, body: CreateCatalogEntryRequest) =>
     request<CatalogEntry>(`/api/projects/${projectId}/catalog`, { method: 'POST', body: JSON.stringify(body) }),

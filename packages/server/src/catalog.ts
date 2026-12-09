@@ -1,11 +1,13 @@
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { homedir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
 import type {
   CatalogEntry,
   CatalogSource,
   CreateCatalogEntryRequest,
   ProjectCatalog,
   SaveCatalogEntryRequest,
+  SlashSkill,
 } from '@steffe/shared';
 import { PLUGIN_DIR, ROLES_DIR } from './roles.js';
 import { parseFrontmatter } from './frontmatter.js';
@@ -70,6 +72,61 @@ export async function loadCatalog(projectPath: string): Promise<ProjectCatalog> 
     skillsIn(dirFor('skill', 'project', projectPath), 'project'),
   ]);
   return { agents: [...cAgents, ...pAgents], skills: [...cSkills, ...pSkills] };
+}
+
+async function readJson(path: string): Promise<any> {
+  try {
+    return JSON.parse(await readFile(path, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/** Installed Claude Code plugins that are enabled for this project: user-wide ones, and the project's own. */
+async function enabledPlugins(claudeDir: string, projectPath: string): Promise<{ name: string; path: string; source: 'project' | 'user' }[]> {
+  const installed = (await readJson(join(claudeDir, 'plugins', 'installed_plugins.json')))?.plugins ?? {};
+  const settings = await Promise.all(
+    [join(claudeDir, 'settings.json'), join(projectPath, '.claude', 'settings.json'), join(projectPath, '.claude', 'settings.local.json')].map(readJson),
+  );
+  // Later settings override earlier ones, like Claude Code's own precedence.
+  const enabled: Record<string, boolean> = Object.assign({}, ...settings.map((s) => s?.enabledPlugins ?? {}));
+  const same = (a: string, b: string) => a.replace(/[\\/]+$/, '').toLowerCase() === b.replace(/[\\/]+$/, '').toLowerCase();
+  const out: { name: string; path: string; source: 'project' | 'user' }[] = [];
+  for (const [key, installs] of Object.entries(installed)) {
+    if (enabled[key] !== true || !Array.isArray(installs)) continue;
+    const name = key.split('@')[0];
+    for (const i of installs as { scope?: string; installPath?: string; projectPath?: string }[]) {
+      if (!i.installPath) continue;
+      if (i.scope === 'user') out.push({ name, path: i.installPath, source: 'user' });
+      else if (i.projectPath && same(i.projectPath, projectPath)) out.push({ name, path: i.installPath, source: 'project' });
+    }
+  }
+  return out;
+}
+
+/**
+ * Skills the user can type as `/command`: Steffe's (plugin `steffe`), the project's and the
+ * user's (~/.claude/skills), plus those of enabled Claude Code plugins.
+ */
+export async function loadSlashSkills(projectPath: string): Promise<SlashSkill[]> {
+  const claudeDir = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
+  const dirs: { dir: string; source: SlashSkill['source']; plugin: string | null }[] = [
+    { dir: dirFor('skill', 'steffe', projectPath), source: 'steffe', plugin: 'steffe' },
+    { dir: dirFor('skill', 'project', projectPath), source: 'project', plugin: null },
+    { dir: join(claudeDir, 'skills'), source: 'user', plugin: null },
+    ...(await enabledPlugins(claudeDir, projectPath)).map((p) => ({ dir: join(p.path, 'skills'), source: p.source, plugin: p.name })),
+  ];
+  const groups = await Promise.all(dirs.map((d) => skillsIn(d.dir, 'project')));
+  return groups.flatMap((entries, i) =>
+    entries
+      .filter((e) => e.frontmatter['user-invocable'] !== 'false')
+      .map((e) => {
+        // Claude Code names a skill after its folder; plugin skills are prefixed with the plugin's name.
+        const dir = basename(dirname(e.path));
+        const { source, plugin } = dirs[i];
+        return { source, command: plugin ? `${plugin}:${dir}` : dir, description: e.description };
+      }),
+  );
 }
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;

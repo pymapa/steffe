@@ -121,7 +121,13 @@ label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); fo
 .composer { border-top: 1px solid var(--border); padding: 12px 20px; display: flex; gap: 10px; align-items: flex-end; background: var(--bg-2); }
 .composer textarea { flex: 1; width: 100%; box-sizing: border-box; }
 .composer.dragging { outline: 2px dashed var(--accent, #888); outline-offset: -6px; }
-.composer-input { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.composer-input { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; position: relative; }
+.slash-menu { position: absolute; bottom: 100%; left: 0; right: 0; margin: 0 0 6px; padding: 4px; list-style: none; max-height: 280px; overflow-y: auto; background: var(--bg-2); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25); z-index: 20; }
+.slash-menu li { display: flex; align-items: baseline; gap: 10px; padding: 5px 8px; border-radius: 4px; cursor: pointer; }
+.slash-menu li.active { background: var(--bg-3); }
+.slash-menu .mono { flex: none; }
+.slash-desc { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted, #888); font-size: 12px; }
+.slash-source { flex: none; font-size: 11px; }
 .composer-attachments { display: flex; gap: 8px; overflow-x: auto; }
 .composer-attachment { position: relative; flex: none; }
 .composer-attachment img { display: block; height: 64px; max-width: 160px; object-fit: cover; border: 1px solid var(--border); border-radius: 4px; }

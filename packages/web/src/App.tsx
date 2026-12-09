@@ -3,6 +3,7 @@ import { useSteffe } from './lib/useSteffe';
 import { usePullRequests } from './lib/usePullRequests';
 import { useCatalog } from './lib/useCatalog';
 import { useTodos } from './lib/useTodos';
+import { SkillsContext, useSkills } from './lib/useSkills';
 import { TodoView } from './components/TodoView';
 import { CatalogView } from './components/CatalogView';
 import { NewCatalogForm } from './components/NewCatalogForm';
@@ -45,6 +46,7 @@ export function App() {
   const prs = usePullRequests(project?.id ?? null);
   const { catalog, reload: reloadCatalog } = useCatalog(project?.id ?? null);
   const { todos, reload: reloadTodos } = useTodos(project?.id ?? null);
+  const skills = useSkills(project);
   const selection: Selection = (project && selections[project.id]) || { kind: 'new-task' };
   const session = selection.kind === 'session' ? state.sessions.find((s) => s.id === selection.id) ?? null : null;
   const task = selection.kind === 'task' ? state.tasks.find((t) => t.id === selection.id) ?? null : null;
@@ -224,7 +226,7 @@ export function App() {
             onSelect={(sel) => select(sel)}
           />
         )}
-        <main className="main">{main}</main>
+        <main className="main"><SkillsContext.Provider value={skills}>{main}</SkillsContext.Provider></main>
         {project && (
           <PrColumn
             listing={listing}

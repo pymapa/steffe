@@ -665,6 +665,17 @@ export interface ProjectCatalog {
   skills: CatalogEntry[];
 }
 
+/**
+ * A skill the user can invoke by typing `/command` in a chat. steffe: plugin/skills (loaded only
+ * into task agents); project: <repo>/.claude/skills; user: ~/.claude/skills.
+ */
+export interface SlashSkill {
+  source: 'steffe' | 'project' | 'user';
+  /** What follows the slash, e.g. `review` or `steffe:isolated-app-run`. */
+  command: string;
+  description: string;
+}
+
 // --- Todos ----------------------------------------------------------------------
 
 /** A line on a project's todo list (persisted in ~/.steffe/todos.json). */

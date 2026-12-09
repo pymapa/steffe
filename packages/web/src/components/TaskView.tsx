@@ -325,7 +325,7 @@ export function TaskView({ task, sessions, transcripts, permissions, ensureTrans
           ) : (
             agent ? (
               <StoredAgent task={task} agent={agent}
-                composer={agent.role === 'orchestrator' && <Composer onSend={orchSend} disabledReason={orchDisabled} />} />
+                composer={agent.role === 'orchestrator' && <Composer onSend={orchSend} disabledReason={orchDisabled} steffeSkills />} />
             ) : <div className="muted pad">No agents yet.</div>
           )}
         </section>

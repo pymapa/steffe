@@ -34,7 +34,7 @@ import { readHistory } from './session.js';
 import { pruneAttachments, storeFiles } from './attachments.js';
 import { getPullRequest, listGithubAccounts, listPullRequests, routeGh } from './github.js';
 import { loadRoles } from './roles.js';
-import { createCatalogEntry, loadCatalog, saveCatalogEntry } from './catalog.js';
+import { createCatalogEntry, loadCatalog, loadSlashSkills, saveCatalogEntry } from './catalog.js';
 import { findFreePort, isFreeEverywhere } from './ports.js';
 import { ProjectSetupManager } from './projectSetup.js';
 import { RetroManager } from './retro.js';
@@ -269,6 +269,12 @@ app.get('/api/projects/:id/catalog', async (c) => {
   const project = projects.get(c.req.param('id'));
   if (!project) return c.json({ error: 'not found' }, 404);
   return c.json(await loadCatalog(project.path));
+});
+
+app.get('/api/projects/:id/skills', async (c) => {
+  const project = projects.get(c.req.param('id'));
+  if (!project) return c.json({ error: 'not found' }, 404);
+  return c.json(await loadSlashSkills(project.path));
 });
 
 app.post('/api/projects/:id/catalog', async (c) => {
