@@ -55,10 +55,12 @@ const OWN_ROLES = new Set([SETUP_ROLE, FACILITATOR_ROLE]);
 const VALIDATOR_ROLES = new Set(['reviewer', 'tester']);
 /**
  * Agents (all tasks together) that may work at once; more spawns wait in a queue. Parallel agents
- * each run typechecks, test suites and dev servers, and past a few of them everything slows to a
+ * each run typechecks, test suites and dev servers, and past enough of them everything slows to a
  * crawl (pre-commit hooks taking 25 minutes). 0 means no limit.
  */
-const MAX_AGENTS = Number(process.env.STEFFE_MAX_AGENTS ?? 4);
+const MAX_AGENTS = Number(process.env.STEFFE_MAX_AGENTS ?? 10);
+/** Agents of one task that may work at once (orchestrator not counted). 0 means no limit. */
+const MAX_TASK_AGENTS = Number(process.env.STEFFE_MAX_TASK_AGENTS ?? 5);
 /** After the last background command ends, how long an idle agent may take to pick up again. */
 const BACKGROUND_GRACE_MS = 30_000;
 /**
@@ -848,7 +850,11 @@ export class TaskManager {
     };
     // Singletons (orchestrator, planner) never wait: the user is talking with them. Decide before
     // adding it, or it would count itself as working.
-    const queue = !existing && !SINGLETON_ROLES.has(roleName) && (this.atCapacity() || this.queued().length > 0);
+    // Wait behind this task's queued agents, and behind any other queued agent that could start now.
+    const queue =
+      !existing &&
+      !SINGLETON_ROLES.has(roleName) &&
+      (!this.canStart(task) || this.queued().some((q) => q.task === task || this.canStart(q.task)));
     if (!existing) task.agents.push(agent);
     if (queue) {
       agent.state = 'queued';
@@ -860,18 +866,29 @@ export class TaskManager {
 
   // --- concurrency ---------------------------------------------------------
 
-  /** Agents working right now, across all tasks (waiting on an answer doesn't count). */
+  /** Agents working right now in one task (waiting on an answer doesn't count). */
+  private workingIn(t: Task): number {
+    if (!LIVE_PHASES.includes(t.phase) && !FINISHED_PHASES.includes(t.phase)) return 0;
+    return t.agents.filter((a) => a.role !== 'orchestrator' && a.state === 'active' && a.busy && !a.pendingQuestion).length;
+  }
+
+  /** Agents working right now, across all tasks. */
   private working(): number {
     let n = 0;
-    for (const t of this.tasks.values()) {
-      if (!LIVE_PHASES.includes(t.phase) && !FINISHED_PHASES.includes(t.phase)) continue;
-      for (const a of t.agents) if (a.role !== 'orchestrator' && a.state === 'active' && a.busy && !a.pendingQuestion) n++;
-    }
+    for (const t of this.tasks.values()) n += this.workingIn(t);
     return n;
   }
 
   private atCapacity(): boolean {
     return MAX_AGENTS > 0 && this.working() >= MAX_AGENTS;
+  }
+
+  private taskAtCapacity(task: Task): boolean {
+    return MAX_TASK_AGENTS > 0 && this.workingIn(task) >= MAX_TASK_AGENTS;
+  }
+
+  private canStart(task: Task): boolean {
+    return !this.atCapacity() && !this.taskAtCapacity(task);
   }
 
   /** Queued agents of running tasks (and validators kept past finish), oldest spawn first. */
@@ -903,6 +920,7 @@ export class TaskManager {
         this.drainAgain = false;
         for (const { task, agent } of this.queued()) {
           if (this.atCapacity()) break;
+          if (this.taskAtCapacity(task)) continue;
           agent.state = 'active'; // claim the slot before awaiting
           const waited = Math.round((Date.now() - Date.parse(agent.spawnedAt)) / 60_000);
           try {
@@ -1535,7 +1553,12 @@ export class TaskManager {
     }
     this.note(task, agent, agent.state === 'queued' ? `queued ${agent.name}: all agent slots are busy` : `spawned ${agent.name}`);
     if (agent.state === 'queued') {
-      return `${agent.name} is queued: ${MAX_AGENTS} agents are already working (STEFFE_MAX_AGENTS). It starts in ${cwd} by itself when a slot frees up, and its report arrives as usual. Keep dispatching; end your turn when you have nothing else to do.`;
+      const why = this.taskAtCapacity(task)
+        ? `${MAX_TASK_AGENTS} agents of this task are already working (STEFFE_MAX_TASK_AGENTS)`
+        : this.atCapacity()
+          ? `${MAX_AGENTS} agents across all tasks are already working (STEFFE_MAX_AGENTS)`
+          : 'earlier spawns are waiting for a slot';
+      return `${agent.name} is queued: ${why}. It starts in ${cwd} by itself when a slot frees up, and its report arrives as usual. Keep dispatching; end your turn when you have nothing else to do.`;
     }
     return `Started ${agent.name} in ${cwd}${agent.port != null ? ` (port ${agent.port})` : ''}. Its report will arrive as a [steffe] message; end your turn when you have nothing else to dispatch.`;
   }

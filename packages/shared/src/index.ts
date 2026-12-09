@@ -357,7 +357,7 @@ export interface TaskPlan {
   items: WorkItem[];
 }
 
-/** queued: spawned, waiting for a free slot (STEFFE_MAX_AGENTS) before it starts. */
+/** queued: spawned, waiting for a free slot (STEFFE_MAX_TASK_AGENTS / STEFFE_MAX_AGENTS) before it starts. */
 export type TaskAgentState = 'queued' | 'active' | 'reported' | 'closed';
 
 export interface TaskAgent {

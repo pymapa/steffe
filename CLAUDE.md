@@ -96,8 +96,9 @@ leaves retros to the button on the task's Retro tab.
   (`github.ts`) use the same login. Sessions on the host are not affected.
 - A project's `sandboxCpus` / `sandboxMemMb` (Sandbox page) are its sandbox's `isolagent up`
   `--cpus` / `--mem`; unset leaves isolagent's defaults.
-- At most `STEFFE_MAX_AGENTS` (default 4, 0 = no limit) task agents work at
-  once across all tasks; further spawns are queued (`TaskAgent.state`
+- At most `STEFFE_MAX_TASK_AGENTS` (default 5) agents of one task and
+  `STEFFE_MAX_AGENTS` (default 10) across all tasks work at once (0 = no limit;
+  orchestrators not counted); further spawns are queued (`TaskAgent.state`
   `queued`) and started by `TaskManager.drain`.
 - An agent that works `STEFFE_CHECKIN_MIN` minutes (default 30, 0 = off) on one
   assignment without reporting is announced to the orchestrator

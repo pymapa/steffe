@@ -190,7 +190,7 @@ questions to what you need to write a correct plan.
   promptly: a waiting agent blocks its item. If the answer changes what other
   agents should do, tell them too.
 - `close_agent` when an agent's work is done, to free resources.
-- Only a few agents work at once (across all tasks). Past that, `spawn_agent`
+- Only so many agents work at once (per task, and across all tasks). Past that, `spawn_agent`
   queues the agent: it starts by itself when a slot frees up and reports as
   usual. Keep dispatching; there is no need to hold back or retry.
 - An agent waiting on a background command it started (a slow commit hook
