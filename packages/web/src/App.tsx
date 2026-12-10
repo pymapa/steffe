@@ -16,6 +16,7 @@ import { SessionView } from './components/SessionView';
 import { TaskView } from './components/TaskView';
 import { SetupView, setupSession } from './components/SetupView';
 import { SandboxView } from './components/SandboxView';
+import { RunView } from './components/RunView';
 import { PullRequests } from './components/PullRequests';
 import { PullRequestView } from './components/PullRequestView';
 import { PrColumn } from './components/PrColumn';
@@ -33,7 +34,7 @@ function readActive(): string | null {
 }
 
 export function App() {
-  const { state, ensureTranscript } = useSteffe();
+  const { state, ensureTranscript, ensureRunLog } = useSteffe();
   const [projectId, setProjectId] = useState<string | null>(readActive);
   /** What's open in the middle column, remembered per project tab. */
   const [selections, setSelections] = useState<Record<string, Selection>>({});
@@ -139,6 +140,8 @@ export function App() {
     );
   } else if (selection.kind === 'sandbox') {
     main = <SandboxView key={project.id} project={project} sandbox={sandbox} onFirstChoice={() => select({ kind: 'setup' })} />;
+  } else if (selection.kind === 'run') {
+    main = <RunView key={project.id} project={project} runs={state.runs} runLogs={state.runLogs} ensureRunLog={ensureRunLog} />;
   } else if (selection.kind === 'todos') {
     main = (
       <TodoView key={project.id} project={project} todos={todos} reload={reloadTodos} onTaskStarted={(t) => select({ kind: 'task', id: t.id })} />
@@ -222,6 +225,7 @@ export function App() {
             catalog={catalog}
             todos={todos}
             sandbox={sandbox}
+            runs={state.runs}
             selection={selection}
             onSelect={(sel) => select(sel)}
           />

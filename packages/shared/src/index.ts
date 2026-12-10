@@ -49,6 +49,10 @@ export interface Project {
   sandboxStopped?: boolean;
   /** The sandbox's Claude Code config dir on this machine (its session history), once it has run. */
   sandboxStateDir?: string | null;
+  /** The project's servers that the Run page starts (frontend, backend, docker compose, ...). */
+  runServices?: RunService[];
+  /** Starting a server whose command runs podman first starts podman's VM when it is down. */
+  runStartPodman?: boolean;
 }
 
 /** Response for GET /api/github/accounts: the logins gh is signed in to on github.com. */
@@ -275,7 +279,10 @@ export type ServerEvent =
   | { type: 'permission.resolved'; requestId: string; sessionId: string }
   | { type: 'tasks.snapshot'; tasks: Task[] }
   | { type: 'task.updated'; task: Task }
-  | { type: 'task.removed'; taskId: string };
+  | { type: 'task.removed'; taskId: string }
+  | { type: 'runs.snapshot'; runs: RunStatus[] }
+  | { type: 'run.updated'; run: RunStatus }
+  | { type: 'run.log'; projectId: string; serviceId: string; lines: RunLine[] };
 
 /** Response for GET /api/fs/dirs?path=... */
 export interface DirectoryListing {
@@ -697,4 +704,141 @@ export interface CreateTodoRequest {
 export interface UpdateTodoRequest {
   text?: string;
   done?: boolean;
+}
+
+// --- Run ------------------------------------------------------------------------
+//
+// The project's Run page: Steffe starts the project's own servers (each a shell
+// command) in its main checkout or a task's worktree and keeps their output, and
+// shows the project's docker containers and the databases its .env files name.
+
+/** A server of the project, started with a shell command. */
+export interface RunService {
+  id: string;
+  name: string;
+  command: string;
+  /** Folder relative to the checkout it runs in; empty: the checkout's root. */
+  cwd?: string;
+  /** Ports it listens on: shown as links, and published to this machine from a sandbox. */
+  ports?: number[];
+}
+
+/**
+ * A script found in the checkout: a package.json script of the root or a workspace package, a
+ * compose file's `up`, Django's runserver. Starting one makes it a RunService.
+ */
+export interface RunScript {
+  /** The package it belongs to (its folder; the project's name for the root). */
+  group: string;
+  /** The script's name, e.g. dev:server. */
+  name: string;
+  /** What starts it, e.g. npm run dev:server. */
+  command: string;
+  cwd?: string;
+  ports?: number[];
+  /** What the script runs (package.json's text for it). */
+  detail: string;
+  /** Looks like it starts a server (dev, start, serve, watch, preview, compose up). */
+  server: boolean;
+}
+
+/** Request body for POST /api/projects/:id/run/scripts/start */
+export interface StartScriptRequest {
+  script: RunScript;
+  checkout: string;
+}
+
+/** Response of POST /api/projects/:id/run/scripts/start: the service it became, now starting. */
+export interface StartScriptResult {
+  service: RunService;
+  run: RunStatus;
+}
+
+export type RunState = 'starting' | 'running' | 'stopping' | 'exited' | 'failed';
+
+/** A started service (only services that have been started have one). */
+export interface RunStatus {
+  projectId: string;
+  serviceId: string;
+  state: RunState;
+  /** The checkout it runs in: the project's path or a task's worktree. */
+  checkout: string;
+  pid: number | null;
+  exitCode: number | null;
+  startedAt: string;
+  endedAt: string | null;
+  /** Ran in the project's isolagent sandbox. */
+  sandboxed: boolean;
+}
+
+export interface RunLine {
+  /** out/err: the process's own output; sys: Steffe's (started, exited, ...). */
+  stream: 'out' | 'err' | 'sys';
+  text: string;
+  at: string;
+}
+
+/** A checkout a service can run in. */
+export interface RunCheckout {
+  path: string;
+  label: string;
+}
+
+/** Response for GET /api/projects/:id/run */
+export interface RunOverview {
+  checkouts: RunCheckout[];
+  /** Scripts of the checkout the overview was asked for. */
+  scripts: RunScript[];
+}
+
+/** Request body for PUT /api/projects/:id/run/services */
+export interface SetRunServicesRequest {
+  services: RunService[];
+}
+
+/** Request body for POST /api/projects/:id/run/services/:serviceId/start */
+export interface StartRunRequest {
+  checkout: string;
+}
+
+/** A docker container of the project (compose project in one of its checkouts, or named after it). */
+export interface RunContainer {
+  id: string;
+  name: string;
+  image: string;
+  /** docker's State: running, exited, restarting, ... */
+  state: string;
+  /** docker's Status: "Up 3 minutes", "Exited (0) 2 hours ago" */
+  status: string;
+  ports: string;
+  composeService: string | null;
+}
+
+/** Response for GET /api/projects/:id/run/containers */
+export interface RunContainerListing {
+  available: boolean;
+  /** The engine that listed them: docker, else podman. */
+  engine: 'docker' | 'podman' | null;
+  /** Podman is installed here but its VM is not running (the Run page offers to start it). */
+  podmanStopped: boolean;
+  /** Why docker could not be asked, when not available. */
+  reason: string | null;
+  containers: RunContainer[];
+}
+
+/** A database the checkout's .env files point at, checked by opening a TCP connection. */
+export interface DbConnection {
+  /** Variable(s) it was read from, e.g. DATABASE_URL, or DB_HOST + DB_PORT. */
+  source: string;
+  /** The .env file, relative to the checkout. */
+  file: string;
+  kind: string;
+  /** The connection string with its password hidden. */
+  display: string;
+  host: string;
+  port: number;
+  reachable: boolean;
+  /** Connect time in ms when reachable, else why not. */
+  latencyMs: number | null;
+  error: string | null;
 }

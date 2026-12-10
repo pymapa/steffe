@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   PermissionRequest,
   Project,
+  RunLine,
+  RunStatus,
   SandboxStatus,
   ServerEvent,
   SessionSummary,
@@ -18,7 +20,15 @@ export interface SteffeState {
   tasks: Task[];
   transcripts: Record<string, TranscriptEntry[]>;
   permissions: PermissionRequest[];
+  /** Started services of the Run pages. */
+  runs: RunStatus[];
+  /** Output of services whose log was loaded (runLogKey), kept up to date. */
+  runLogs: Record<string, RunLine[]>;
 }
+
+export const runLogKey = (projectId: string, serviceId: string) => `${projectId}:${serviceId}`;
+/** Lines of a service's output kept in the UI (the server keeps as many). */
+const RUN_LOG_KEEP = 5000;
 
 /**
  * Holds the live state mirrored from the server: session list, transcripts
@@ -33,8 +43,11 @@ export function useSteffe() {
     tasks: [],
     transcripts: {},
     permissions: [],
+    runs: [],
+    runLogs: {},
   });
   const loaded = useRef(new Set<string>());
+  const loadedLogs = useRef(new Set<string>());
 
   useEffect(() => {
     let ws: WebSocket | null = null;
@@ -79,7 +92,20 @@ export function useSteffe() {
     }
   }, []);
 
-  return { state, ensureTranscript };
+  /** Fetch a service's output once; run.log events keep it current after that. */
+  const ensureRunLog = useCallback(async (projectId: string, serviceId: string, reload = false) => {
+    const key = runLogKey(projectId, serviceId);
+    if (loadedLogs.current.has(key) && !reload) return;
+    loadedLogs.current.add(key);
+    try {
+      const lines = await api.runLog(projectId, serviceId);
+      setState((s) => ({ ...s, runLogs: { ...s.runLogs, [key]: lines } }));
+    } catch {
+      loadedLogs.current.delete(key);
+    }
+  }, []);
+
+  return { state, ensureTranscript, ensureRunLog };
 }
 
 function applyEvent(s: SteffeState, e: ServerEvent): SteffeState {
@@ -153,6 +179,20 @@ function applyEvent(s: SteffeState, e: ServerEvent): SteffeState {
       return { ...s, tasks: s.tasks.filter((x) => x.id !== e.taskId) };
     case 'permission.requested':
       return { ...s, permissions: [...s.permissions, e.request] };
+    case 'runs.snapshot':
+      return { ...s, runs: e.runs };
+    case 'run.updated':
+      return {
+        ...s,
+        runs: [...s.runs.filter((r) => r.projectId !== e.run.projectId || r.serviceId !== e.run.serviceId), e.run],
+      };
+    case 'run.log': {
+      const key = runLogKey(e.projectId, e.serviceId);
+      const list = s.runLogs[key];
+      if (!list) return s; // not loaded; fetched when its log is opened
+      const next = list.concat(e.lines);
+      return { ...s, runLogs: { ...s.runLogs, [key]: next.length > RUN_LOG_KEEP ? next.slice(-RUN_LOG_KEEP) : next } };
+    }
     case 'permission.resolved':
       return { ...s, permissions: s.permissions.filter((p) => p.id !== e.requestId) };
     default:

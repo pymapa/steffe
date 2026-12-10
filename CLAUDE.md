@@ -32,6 +32,19 @@ Each project also has a plain todo list (`Todo`, `packages/server/src/todos.ts`,
 all projects in `~/.steffe/todos.json`; `TodoView.tsx`). A todo can start an
 orchestrator session with its text as the request.
 
+Each project has a Run page (`packages/server/src/run.ts`, `RunView.tsx`): the
+servers the user lists (`Project.runServices`: a shell command, folder and
+ports each) are started by Steffe in the main checkout or a task's worktree,
+in the sandbox when the project has one (on the host, with the service folder's
+or checkout's `.venv` first on PATH), and their output is kept in memory
+(`run.log` events; the log has a tab per started server and opened container,
+and "All servers" interleaves the servers). The checkout's scripts
+(`RunScript`: package.json scripts of the root and workspace packages, compose
+`up`, Django) are listed with a Start button that makes one a service. It also
+lists the project's containers (compose projects in its checkouts; docker,
+else podman) with their logs, and the databases its `.env` files name, each
+checked with a TCP connect.
+
 Tasks (`packages/server/src/tasks.ts`, persisted in `~/.steffe/tasks/`) are
 teams of agent sessions working in git worktrees under `~/.steffe/worktrees/`.
 The orchestrator is the user's only contact and the hub: it starts every task

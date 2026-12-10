@@ -21,6 +21,9 @@ import type {
   SetFlavorRequest,
   SendMessageRequest,
   SetModelRequest,
+  SetRunServicesRequest,
+  StartRunRequest,
+  StartScriptRequest,
   ServerEvent,
 } from '@steffe/shared';
 import { SessionManager } from './sessionManager.js';
@@ -40,6 +43,7 @@ import { ProjectSetupManager } from './projectSetup.js';
 import { RetroManager } from './retro.js';
 import { isGitRepo, routeGit } from './git.js';
 import { Sandboxes, listFlavors, projectAt } from './isolagent.js';
+import { RunManager } from './run.js';
 
 const manager = new SessionManager();
 const projects = new ProjectStore();
@@ -50,6 +54,7 @@ routeGh((cwd) => projectAt(projects, cwd)?.githubUser);
 const tasks = new TaskManager(manager, projects, sandboxes);
 const setup = new ProjectSetupManager(manager, projects, sandboxes);
 const retros = new RetroManager(manager, projects, sandboxes, tasks);
+const runs = new RunManager(projects, tasks, sandboxes, (event) => manager.broadcast(event));
 // Every finished round gets a retro; STEFFE_RETRO=off leaves it to the button in the UI.
 if (process.env.STEFFE_RETRO !== 'off') {
   tasks.onRoundFinished = (task) => {
@@ -126,6 +131,7 @@ app.delete('/api/projects/:id', async (c) => {
     return c.json({ error: 'delete the project\'s tasks first' }, 409);
   }
   setup.stop(id);
+  runs.stopAll(id);
   for (const s of manager.list()) if (s.req.projectId === id) manager.remove(s.id);
   const gone = projects.get(id);
   if (gone?.isolagentFlavor) await sandboxes.forget(gone);
@@ -215,6 +221,65 @@ const sandboxAction = (fn: (project: import('@steffe/shared').Project, body: { h
 app.post('/api/projects/:id/sandbox/start', sandboxAction((p) => sandboxes.start(p)));
 app.post('/api/projects/:id/sandbox/stop', sandboxAction((p) => sandboxes.stop(p, true)));
 app.post('/api/projects/:id/sandbox/approve', sandboxAction((p, body) => sandboxes.approve(p, String(body.hash ?? ''))));
+
+// --- run: the project's servers, containers and databases --------------------------
+
+const runAction = (fn: (c: import('hono').Context, projectId: string) => Promise<unknown>) =>
+  async (c: import('hono').Context) => {
+    try {
+      const result = await fn(c, c.req.param('id')!);
+      return result === undefined ? c.body(null, 204) : c.json(result);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return c.json({ error: msg }, msg === 'project not found' || msg === 'service not found' ? 404 : 409);
+    }
+  };
+
+app.get('/api/projects/:id/run', runAction((c, id) => runs.overview(id, c.req.query('checkout'))));
+app.put(
+  '/api/projects/:id/run/services',
+  runAction(async (c, id) => {
+    const project = await runs.setServices(id, ((await c.req.json()) as SetRunServicesRequest).services ?? []);
+    manager.broadcast({ type: 'project.updated', project });
+    return project;
+  }),
+);
+app.get('/api/projects/:id/run/services/:sid/log', runAction(async (c, id) => runs.log(id, c.req.param('sid')!)));
+app.post(
+  '/api/projects/:id/run/services/:sid/start',
+  runAction(async (c, id) => runs.start(id, c.req.param('sid')!, ((await c.req.json()) as StartRunRequest).checkout)),
+);
+app.post(
+  '/api/projects/:id/run/scripts/start',
+  runAction(async (c, id) => {
+    const body = (await c.req.json()) as StartScriptRequest;
+    const result = await runs.startScript(id, body.script, body.checkout);
+    const project = projects.get(id);
+    if (project) manager.broadcast({ type: 'project.updated', project });
+    return result;
+  }),
+);
+app.post('/api/projects/:id/run/services/:sid/stop', runAction(async (c, id) => runs.stop(id, c.req.param('sid')!)));
+app.post('/api/projects/:id/run/services/:sid/clear', runAction(async (c, id) => runs.clear(id, c.req.param('sid')!)));
+app.get('/api/projects/:id/run/containers', runAction(async (_c, id) => runs.containers(id)));
+app.get(
+  '/api/projects/:id/run/containers/:cid/logs',
+  runAction(async (c, id) => ({ text: await runs.containerLogs(id, c.req.param('cid')!, Number(c.req.query('tail') ?? 500)) })),
+);
+app.post(
+  '/api/projects/:id/run/containers/:cid/:action{start|stop|restart}',
+  runAction(async (c, id) => runs.containerAction(id, c.req.param('cid')!, c.req.param('action') as 'start' | 'stop' | 'restart')),
+);
+app.post('/api/projects/:id/run/podman/start', runAction(async () => runs.startPodman()));
+app.put(
+  '/api/projects/:id/run/settings',
+  runAction(async (c, id) => {
+    const project = await runs.setStartPodman(id, Boolean(((await c.req.json()) as { startPodman?: boolean }).startPodman));
+    manager.broadcast({ type: 'project.updated', project });
+    return project;
+  }),
+);
+app.get('/api/projects/:id/run/databases', runAction(async (c, id) => runs.databases(id, c.req.query('checkout'))));
 
 app.get('/api/projects/:id/stored-sessions', async (c) => {
   const project = projects.get(c.req.param('id'));
@@ -557,6 +622,7 @@ wss.on('connection', (ws) => {
   send({ type: 'sandboxes.snapshot', sandboxes: sandboxes.list() });
   send({ type: 'sessions.snapshot', sessions: manager.list().map((s) => s.summary()) });
   send({ type: 'tasks.snapshot', tasks: tasks.list() });
+  send({ type: 'runs.snapshot', runs: runs.list() });
   for (const s of manager.list()) {
     for (const p of s.pendingPermissions.values()) send({ type: 'permission.requested', request: p.request });
   }
@@ -581,6 +647,7 @@ server.listen(PORT, () => {
 });
 
 const shutdown = async () => {
+  runs.stopAll();
   // Interrupt running agent turns first (bounded): their cost is only reported when a turn ends.
   await tasks.closeAll().catch(() => {});
   await tasks.flush().catch(() => {});

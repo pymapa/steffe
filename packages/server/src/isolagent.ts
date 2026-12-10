@@ -1,4 +1,4 @@
-import { execFile, spawn } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { cp, mkdir, readFile, readdir, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
@@ -319,6 +319,24 @@ export class Sandboxes {
     const r = await this.ensure(project);
     if (!r) throw new Error(`${project.name} has no sandbox`);
     return exec(BIN, ['exec', '--name', r.name, '--no-tty', '--cwd', cwd, '--', file, ...args], { maxBuffer: MAX_BUFFER });
+  }
+
+  /** Start a long-running shell command in the project's sandbox (the Run page's servers). */
+  async spawnShell(project: Project, cwd: string, command: string): Promise<ChildProcess> {
+    const r = await this.ensure(project);
+    if (!r) throw new Error(`${project.name} has no sandbox`);
+    return spawn(BIN, ['exec', '--name', r.name, '--no-tty', '--cwd', cwd, '--', 'sh', '-c', command], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  }
+
+  /** Make some ports of the sandbox reachable on this machine's localhost. */
+  async publishPorts(project: Project, ports: number[]): Promise<void> {
+    const r = await this.ensure(project);
+    if (!r || !ports.length) return;
+    await exec(BIN, ['ports', r.name, ...ports.flatMap((p) => ['-p', String(p)])]).catch((err) => {
+      console.error(`[steffe] publishing ${ports.join(', ')} of ${r.name}: ${reason(err)}`); // already published
+    });
   }
 
   private projectAt(cwd: string): Project | undefined {

@@ -23,6 +23,14 @@ import type {
   SessionDetail,
   SessionSummary,
   StoredSession,
+  RunOverview,
+  RunScript,
+  StartScriptResult,
+  RunService,
+  RunStatus,
+  RunLine,
+  RunContainerListing,
+  DbConnection,
 } from '@steffe/shared';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -123,6 +131,37 @@ export const api = {
   getPullRequest: (projectId: string, number: number) =>
     request<PullRequestDetail>(`/api/projects/${projectId}/prs/${number}`),
   listPullRequests: (projectId: string) => request<PullRequestListing>(`/api/projects/${projectId}/prs`),
+
+  // run
+  runOverview: (projectId: string, checkout: string) =>
+    request<RunOverview>(`/api/projects/${projectId}/run?checkout=${encodeURIComponent(checkout)}`),
+  setRunServices: (projectId: string, services: RunService[]) =>
+    request<Project>(`/api/projects/${projectId}/run/services`, { method: 'PUT', body: JSON.stringify({ services }) }),
+  runLog: (projectId: string, serviceId: string) => request<RunLine[]>(`/api/projects/${projectId}/run/services/${serviceId}/log`),
+  startService: (projectId: string, serviceId: string, checkout: string) =>
+    request<RunStatus>(`/api/projects/${projectId}/run/services/${serviceId}/start`, {
+      method: 'POST',
+      body: JSON.stringify({ checkout }),
+    }),
+  startScript: (projectId: string, script: RunScript, checkout: string) =>
+    request<StartScriptResult>(`/api/projects/${projectId}/run/scripts/start`, {
+      method: 'POST',
+      body: JSON.stringify({ script, checkout }),
+    }),
+  stopService: (projectId: string, serviceId: string) =>
+    request<void>(`/api/projects/${projectId}/run/services/${serviceId}/stop`, { method: 'POST' }),
+  clearServiceLog: (projectId: string, serviceId: string) =>
+    request<void>(`/api/projects/${projectId}/run/services/${serviceId}/clear`, { method: 'POST' }),
+  startPodman: (projectId: string) => request<void>(`/api/projects/${projectId}/run/podman/start`, { method: 'POST' }),
+  setRunStartPodman: (projectId: string, startPodman: boolean) =>
+    request<Project>(`/api/projects/${projectId}/run/settings`, { method: 'PUT', body: JSON.stringify({ startPodman }) }),
+  listContainers: (projectId: string) => request<RunContainerListing>(`/api/projects/${projectId}/run/containers`),
+  containerLogs: (projectId: string, id: string, tail = 1000) =>
+    request<{ text: string }>(`/api/projects/${projectId}/run/containers/${encodeURIComponent(id)}/logs?tail=${tail}`),
+  containerAction: (projectId: string, id: string, action: 'start' | 'stop' | 'restart') =>
+    request<void>(`/api/projects/${projectId}/run/containers/${encodeURIComponent(id)}/${action}`, { method: 'POST' }),
+  listDatabases: (projectId: string, checkout: string) =>
+    request<DbConnection[]>(`/api/projects/${projectId}/run/databases?checkout=${encodeURIComponent(checkout)}`),
 
   // misc
   listDirs: (path: string, hidden = false) =>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { CatalogEntry, PermissionRequest, Project, ProjectCatalog, SandboxStatus, SessionSummary, Task, Todo } from '@steffe/shared';
+import type { CatalogEntry, PermissionRequest, Project, ProjectCatalog, RunStatus, SandboxStatus, SessionSummary, Task, Todo } from '@steffe/shared';
 import { STATUS_LABEL, taskStatus } from '../lib/taskStatus';
 import { setupSession } from './SetupView';
 
@@ -13,6 +13,7 @@ export type Selection =
   | { kind: 'setup' }
   | { kind: 'sandbox' }
   | { kind: 'todos' }
+  | { kind: 'run' }
   | { kind: 'catalog'; entryKind: CatalogEntry['kind']; source: CatalogEntry['source']; name: string; edit?: boolean }
   | { kind: 'new-catalog'; entryKind: CatalogEntry['kind'] };
 
@@ -24,6 +25,7 @@ interface Props {
   catalog: ProjectCatalog | null;
   todos: Todo[] | null;
   sandbox: SandboxStatus | null;
+  runs: RunStatus[];
   selection: Selection | null;
   onSelect: (sel: Selection) => void;
 }
@@ -151,6 +153,27 @@ export function Sidebar(p: Props) {
     );
   };
 
+  const runEntry = () => {
+    const services = p.project.runServices ?? [];
+    const mine = p.runs.filter((r) => r.projectId === p.project.id && services.some((s) => s.id === r.serviceId));
+    const up = mine.filter((r) => r.state === 'running' || r.state === 'starting');
+    const failed = mine.some((r) => r.state === 'failed');
+    return (
+      <ul className="session-list setup-entry">
+        <li className={`session-item ${p.selection?.kind === 'run' ? 'selected' : ''}`} onClick={() => p.onSelect({ kind: 'run' })}
+          title="Run this project's servers and see their logs, containers and databases">
+          <div className="row">
+            <span className={`status ${failed ? 'status-error' : up.length ? 'status-idle' : ''}`} />
+            <span className="title">Run</span>
+          </div>
+          <div className="meta">
+            <span>{services.length ? `${up.length}/${services.length} running${failed ? ' · failed' : ''}` : 'No servers set up'}</span>
+          </div>
+        </li>
+      </ul>
+    );
+  };
+
   const sandboxEntry = () => {
     const state = p.sandbox?.state;
     const unchosen = p.project.isolagentFlavor === undefined;
@@ -240,6 +263,7 @@ export function Sidebar(p: Props) {
         </ul>
       )}
       {todoEntry()}
+      {runEntry()}
       {setupEntry()}
       {sandboxEntry()}
       {catalogSection('agent', 'Agents', p.catalog?.agents)}
