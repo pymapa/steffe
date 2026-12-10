@@ -23,7 +23,7 @@ import type {
   TranscriptEntry,
 } from '@steffe/shared';
 import { InputQueue } from './inputQueue.js';
-import { HOST_ENV, type SessionSandbox } from './isolagent.js';
+import { HOST_ENV, projectBaseEnv, type SessionSandbox } from './isolagent.js';
 import { assistantEntry, historyEntry, localUserEntry, storedEntry, systemEntry, userEntry } from './transcript.js';
 
 export type Emit = (event: ServerEvent) => void;
@@ -75,15 +75,6 @@ export interface BackgroundTask {
 }
 
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
-
-/**
- * Steffe's own environment minus what describes Steffe itself: its PORT (set by `npm run dev`)
- * would otherwise make an agent without a private port start the project's app on Steffe's port.
- */
-function agentBaseEnv(): Record<string, string | undefined> {
-  const { PORT: _port, STEFFE_SERVER: _server, STEFFE_WEB_PORT: _web, ...rest } = HOST_ENV;
-  return rest;
-}
 
 function isInside(root: string, path: string): boolean {
   const rel = relative(resolve(root), resolve(path));
@@ -189,7 +180,7 @@ export class ManagedSession {
         a ? Promise.resolve(this.agentPolicy(toolName, input)) : this.askPermission(toolName, input, signal),
       stderr: (data) => process.stderr.write(`[claude ${this.id.slice(0, 8)}] ${data}`),
       // Always explicit, never the live process.env (see readHistory).
-      env: { ...agentBaseEnv(), ...a?.env },
+      env: { ...projectBaseEnv(), ...a?.env },
     };
     const sandbox = this.sandbox;
     if (sandbox) {

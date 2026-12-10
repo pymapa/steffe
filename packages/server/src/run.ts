@@ -19,7 +19,7 @@ import type {
   ServerEvent,
   Task,
 } from '@steffe/shared';
-import { isInside, type Sandboxes } from './isolagent.js';
+import { isInside, projectBaseEnv, type Sandboxes } from './isolagent.js';
 import type { ProjectStore } from './projects.js';
 
 const exec = promisify(execFile);
@@ -206,7 +206,7 @@ export class RunManager {
           // Its own process group, so stop reaches what the command started (npm -> vite, ...).
           detached: !WINDOWS,
           stdio: ['ignore', 'pipe', 'pipe'],
-          env: withVenv({ ...process.env, FORCE_COLOR: '0' }, venv),
+          env: withVenv({ ...projectBaseEnv(), FORCE_COLOR: '0' }, venv),
         });
       }
     } catch (err) {

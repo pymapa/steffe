@@ -26,6 +26,15 @@ const TRUST_MS = 20_000;
 /** Steffe's environment at start. Only what a session's env adds to it is forwarded into a sandbox. */
 export const HOST_ENV: Readonly<Record<string, string | undefined>> = { ...process.env };
 
+/**
+ * HOST_ENV minus what describes Steffe itself: its PORT (set by `npm run dev`) would otherwise make
+ * an agent or a Run page server start the project's app on Steffe's port.
+ */
+export function projectBaseEnv(): Record<string, string | undefined> {
+  const { PORT: _port, STEFFE_SERVER: _server, STEFFE_WEB_PORT: _web, ...rest } = HOST_ENV;
+  return rest;
+}
+
 /** What a session needs to run inside its project's sandbox. */
 export interface SessionSandbox {
   spawn(opts: SpawnOptions, onStderr: (data: string) => void): SpawnedProcess;
