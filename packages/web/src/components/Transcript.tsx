@@ -280,7 +280,7 @@ function ToolCall({ ev }: { ev: Extract<FlowEvent, { kind: 'tool' }> }) {
     <div className={`block-tool tool-${state}`}>
       <Button
         variant="link"
-        className="block h-auto max-w-full truncate p-0 text-left text-sm font-normal text-foreground hover:no-underline"
+        className="block h-auto max-w-full truncate p-0 text-left text-[length:inherit] font-normal text-foreground hover:no-underline"
         onClick={() => setOpen(!open)}
       >
         <span className="tool-state" aria-label={state} />
