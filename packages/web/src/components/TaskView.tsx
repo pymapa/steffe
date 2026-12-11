@@ -1,7 +1,34 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { ChevronDown, ExternalLink } from 'lucide-react';
 import type { Attachment, PermissionRequest, SessionSummary, Task, TaskAgent, TranscriptEntry, WorkItem } from '@steffe/shared';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Label } from '@/components/ui/label';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Textarea } from '@/components/ui/textarea';
+import { cn } from '@/lib/utils';
 import { api } from '../lib/api';
-import { STATUS_LABEL, taskStatus } from '../lib/taskStatus';
+import { STATUS_LABEL, taskStatus, type TaskStatus } from '../lib/taskStatus';
 import { DesignModal } from './DesignModal';
 import { Markdown } from './Markdown';
 import { RetroView } from './RetroView';
@@ -27,6 +54,48 @@ const COLUMNS: { title: string; statuses: WorkItem['status'][] }[] = [
 
 const VALIDATOR_ROLES = new Set(['reviewer', 'tester']);
 
+/** A compact outlined pill (status, cost, validator...). */
+const PILL = 'rounded-full border-border px-2 py-0 font-mono text-[11px] font-normal text-muted-foreground';
+const ACCENT = 'text-primary border-primary';
+const WARN = 'text-[var(--warn)] border-[var(--warn)]';
+const BAD = 'text-destructive border-destructive';
+const OK = 'text-[var(--ok)] border-[var(--ok)]';
+
+const TASK_STATUS_PILL: Partial<Record<TaskStatus, string>> = {
+  working: ACCENT,
+  waiting: 'text-[#0b0e14] bg-[var(--warn)] border-[var(--warn)]',
+  handoff: 'text-[#0b0e14] bg-[var(--ok)] border-[var(--ok)]',
+  failed: BAD,
+};
+
+const ITEM_STATUS_PILL: Partial<Record<WorkItem['status'], string>> = {
+  in_progress: ACCENT,
+  in_review: ACCENT,
+  testing: ACCENT,
+  needs_fix: WARN,
+  awaiting_user: WARN,
+  blocked: BAD,
+  merged: OK,
+  done: OK,
+};
+
+function ItemStatusPill({ status, className }: { status: WorkItem['status']; className?: string }) {
+  return (
+    <Badge variant="outline" className={cn(PILL, ITEM_STATUS_PILL[status], className)}>
+      {status.replace('_', ' ')}
+    </Badge>
+  );
+}
+
+/** Permission requests waiting for the user. */
+function PermBadge() {
+  return <Badge className="rounded-full bg-[var(--warn)] px-1.5 py-0 text-[11px] font-bold text-black">?</Badge>;
+}
+
+const AGENT_LINK = 'h-auto p-0 font-mono text-[11px] font-normal';
+const TAB_LIST = 'h-auto w-full shrink-0 justify-start gap-0.5 overflow-x-auto rounded-none border-b bg-card px-2.5 py-1.5';
+const TAB_TRIGGER = 'h-7 flex-none px-3 py-1 text-[13px] font-normal';
+
 export function TaskView({ task, sessions, transcripts, permissions, ensureTranscript }: Props) {
   const leftW = useResizable({ key: 'taskLeft', initial: 45, min: 20, max: 80, unit: '%', dir: 1 });
   // The orchestrator is the user's only contact; every other agent runs autonomously.
@@ -39,6 +108,13 @@ export function TaskView({ task, sessions, transcripts, permissions, ensureTrans
   const [deleting, setDeleting] = useState(false);
   const [deleteBranches, setDeleteBranches] = useState(false);
   const [designOpen, setDesignOpen] = useState(false);
+  // What the confirm dialog asks; kept while it closes so its text doesn't change mid-animation.
+  const [confirming, setConfirming] = useState<'cancel' | 'handoff'>('cancel');
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const ask = (what: 'cancel' | 'handoff') => {
+    setConfirming(what);
+    setConfirmOpen(true);
+  };
   const designPending = !!task.question?.images?.length;
   // Reviewers/testers started without an item check the whole task branch; no item card holds them.
   const branchValidators = task.agents.filter(
@@ -90,20 +166,21 @@ export function TaskView({ task, sessions, transcripts, permissions, ensureTrans
   const canRetro = ['review', 'done', 'cancelled', 'failed'].includes(task.phase) && task.agents.length > 1;
   // A task that took over a pull request (checkout_pr) has a branch but no worktree.
   const canHandoff = !live && task.phase !== 'paused' && (!!task.worktreePath || (task.adoptedPr != null && !task.handedOff));
-  const handoff = () =>
-    confirm(
-      `Hand off "${task.title}"?\n\nThe task's worktrees are removed (agents' running apps are stopped) and ${task.branch} is checked out in your main checkout. Both must have no uncommitted changes.`,
-    ) && act(() => api.handoffTask(task.id));
+  const confirmed = () => {
+    setConfirmOpen(false);
+    if (confirming === 'cancel') void act(() => api.cancelTask(task.id));
+    if (confirming === 'handoff') void act(() => api.handoffTask(task.id));
+  };
   const agentPerms = (a: TaskAgent) => permissions.filter((p) => p.sessionId === a.sessionId).length;
 
   const agentBadges = (a: TaskAgent) => (
     <>
-      {agentPerms(a) > 0 && <span className="badge warn">?</span>}
+      {agentPerms(a) > 0 && <PermBadge />}
       {a.pendingQuestion && (
-        <span className="badge" title={`Waiting for the orchestrator: ${a.pendingQuestion}`}>Q</span>
+        <Badge variant="outline" className={PILL} title={`Waiting for the orchestrator: ${a.pendingQuestion}`}>Q</Badge>
       )}
       {a.state === 'queued' && (
-        <span className="badge" title="Queued: starts when an agent slot frees up">…</span>
+        <Badge variant="outline" className={PILL} title="Queued: starts when an agent slot frees up">…</Badge>
       )}
     </>
   );
@@ -127,88 +204,123 @@ export function TaskView({ task, sessions, transcripts, permissions, ensureTrans
           {(() => {
             const st = taskStatus(task, sessions, permissions);
             return (
-              <span className={`pill task-status-${st.status}`} title={`phase: ${task.phase}`}>
+              <Badge variant="outline" className={cn(PILL, TASK_STATUS_PILL[st.status])} title={`phase: ${task.phase}`}>
                 {STATUS_LABEL[st.status]}{st.detail ? ` · ${st.detail}` : ''}
-              </span>
+              </Badge>
             );
           })()}
-          <span className="pill">${task.totalCostUsd.toFixed(2)}</span>
+          <Badge variant="outline" className={PILL}>${task.totalCostUsd.toFixed(2)}</Badge>
           {task.design && (
-            <button className={designPending ? 'primary' : ''} onClick={() => setDesignOpen(true)}
+            <Button size="sm" variant={designPending ? 'default' : 'outline'} onClick={() => setDesignOpen(true)}
               title={designPending ? 'The design is waiting for your review' : 'The latest design the designer mocked up'}>
               Design
-            </button>
+            </Button>
           )}
           {task.prUrl && (
-            <a className="pill link-pill" href={task.prUrl} target="_blank" rel="noreferrer">PR ↗</a>
+            <Badge variant="outline" asChild className={cn(PILL, ACCENT)}>
+              <a href={task.prUrl} target="_blank" rel="noreferrer">PR <ExternalLink /></a>
+            </Badge>
           )}
           {task.phase === 'planning' && (
-            <button className="primary" disabled={busy || !items.length} onClick={() => act(() => api.approveTask(task.id))}
+            <Button size="sm" disabled={busy || !items.length} onClick={() => act(() => api.approveTask(task.id))}
               title={items.length ? 'Approve the plan (or just tell the orchestrator in the chat)' : 'The planner has not produced work items yet'}>
               Approve plan
-            </button>
+            </Button>
           )}
-          {live && <button disabled={busy} onClick={() => act(() => api.pauseTask(task.id))}>Pause</button>}
+          {live && <Button size="sm" variant="outline" disabled={busy} onClick={() => act(() => api.pauseTask(task.id))}>Pause</Button>}
           {task.phase === 'paused' && (
-            <button className="primary" disabled={busy} onClick={() => act(() => api.resumeTask(task.id))}>Resume</button>
+            <Button size="sm" disabled={busy} onClick={() => act(() => api.resumeTask(task.id))}>Resume</Button>
           )}
           {task.phase === 'review' && (
-            <button disabled={busy} onClick={() => act(() => api.completeTask(task.id))}
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => act(() => api.completeTask(task.id))}
               title="Tested, merged or otherwise closed: mark the task done. You can still chat with the orchestrator.">
               Mark done
-            </button>
+            </Button>
           )}
           {(live || task.phase === 'paused' || task.phase === 'review') && (
-            <button className="danger" disabled={busy} onClick={() => confirm('Cancel this task? Agents are stopped; worktrees and branches stay.') && act(() => api.cancelTask(task.id))}>
+            <Button size="sm" variant="outline" className="text-destructive" disabled={busy} onClick={() => ask('cancel')}>
               Cancel
-            </button>
+            </Button>
           )}
           {canHandoff && (
-            <button className="primary" disabled={busy} onClick={handoff}
+            <Button size="sm" disabled={busy} onClick={() => ask('handoff')}
               title="Remove the task worktree and check the branch out in your main checkout for local testing">
               Handoff
-            </button>
+            </Button>
           )}
           {!live && (
-            <button className="danger" disabled={busy} onClick={() => setDeleting(true)}>
+            <Button size="sm" variant="outline" className="text-destructive" disabled={busy} onClick={() => setDeleting(true)}>
               Delete
-            </button>
+            </Button>
           )}
         </div>
       </header>
-      {deleting && (
-        <div className="modal-backdrop" onClick={() => !busy && setDeleting(false)}>
-          <div className="modal delete-task" onClick={(e) => e.stopPropagation()}>
-            <h2>Delete task?</h2>
-            <p className="muted">
-              <strong className="delete-task-title">{task.title}</strong> and its agents, transcripts and worktrees will be removed.
-            </p>
-            <label className={`option-card${deleteBranches || task.phase === 'done' ? ' checked' : ''}`}>
-              <input
-                type="checkbox"
-                checked={deleteBranches || task.phase === 'done'}
-                disabled={busy || task.phase === 'done'}
-                onChange={(e) => setDeleteBranches(e.target.checked)}
-              />
-              <div>
-                <div className="option-title">Also delete branches{task.prUrl ? ' and close the PR' : ''}</div>
-                <div className="option-detail">
-                  {itemBranches.length ? `${itemBranches.length + 1} branches` : <span className="mono">{task.branch}</span>}, locally and on origin.
-                  Your main checkout goes back to <span className="mono">{task.baseBranch}</span>, updated from origin.
-                </div>
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{confirming === 'handoff' ? `Hand off "${task.title}"?` : 'Cancel this task?'}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirming === 'handoff'
+                ? `The task's worktrees are removed (agents' running apps are stopped) and ${task.branch} is checked out in your main checkout. Both must have no uncommitted changes.`
+                : 'Agents are stopped; worktrees and branches stay.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel size="sm">{confirming === 'cancel' ? 'Keep it' : 'Cancel'}</AlertDialogCancel>
+            <AlertDialogAction size="sm" variant={confirming === 'cancel' ? 'destructive' : 'default'} onClick={confirmed}>
+              {confirming === 'handoff' ? 'Handoff' : 'Cancel task'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <Dialog open={deleting} onOpenChange={(o) => !o && !busy && setDeleting(false)}>
+        <DialogContent className="gap-3.5 sm:max-w-[460px]" showCloseButton={!busy}>
+          <DialogHeader>
+            <DialogTitle className="text-[17px]">Delete task?</DialogTitle>
+            <DialogDescription>
+              <strong className="font-semibold text-foreground">{task.title}</strong> and its agents, transcripts and worktrees will be removed.
+            </DialogDescription>
+          </DialogHeader>
+          <Label
+            htmlFor="delete-task-branches"
+            className={cn(
+              'cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 text-[13px] font-normal leading-normal hover:border-primary',
+              (deleteBranches || task.phase === 'done') && 'border-destructive hover:border-destructive',
+            )}
+          >
+            <Checkbox
+              id="delete-task-branches"
+              className="mt-0.5 data-[state=checked]:border-destructive data-[state=checked]:bg-destructive"
+              checked={deleteBranches || task.phase === 'done'}
+              disabled={busy || task.phase === 'done'}
+              onCheckedChange={(v) => setDeleteBranches(v === true)}
+            />
+            <div>
+              <div className="font-medium">Also delete branches{task.prUrl ? ' and close the PR' : ''}</div>
+              <div className="mt-0.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                {itemBranches.length ? `${itemBranches.length + 1} branches` : <span className="mono">{task.branch}</span>}, locally and on origin.
+                Your main checkout goes back to <span className="mono">{task.baseBranch}</span>, updated from origin.
               </div>
-            </label>
-            <div className="modal-actions">
-              <button disabled={busy} onClick={() => setDeleting(false)}>Cancel</button>
-              <button className="danger-solid" disabled={busy} onClick={remove}>
-                {busy ? 'Deleting…' : 'Delete'}
-              </button>
             </div>
-          </div>
-        </div>
+          </Label>
+          <DialogFooter>
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => setDeleting(false)}>Cancel</Button>
+            <Button size="sm" variant="destructive" disabled={busy} onClick={remove}>
+              {busy ? 'Deleting…' : 'Delete'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {error && (
+        <Alert variant="destructive" className="mx-5 my-2 w-auto px-2.5 py-2">
+          <AlertDescription className="font-mono text-xs whitespace-pre-wrap">{error}</AlertDescription>
+        </Alert>
       )}
-      {error && <div className="error banner">{error}</div>}
-      {task.lastError && <div className="error banner">{task.lastError}</div>}
+      {task.lastError && (
+        <Alert variant="destructive" className="mx-5 my-2 w-auto px-2.5 py-2">
+          <AlertDescription className="font-mono text-xs whitespace-pre-wrap">{task.lastError}</AlertDescription>
+        </Alert>
+      )}
       {task.question && designPending && (
         <div className="question design-ready">
           <div>
@@ -217,7 +329,7 @@ export function TaskView({ task, sessions, transcripts, permissions, ensureTrans
               {task.question.images!.length} screenshot{task.question.images!.length === 1 ? '' : 's'}, with the orchestrator's questions next to them.
             </div>
           </div>
-          <button className="primary" onClick={() => setDesignOpen(true)}>Review design</button>
+          <Button size="sm" onClick={() => setDesignOpen(true)}>Review design</Button>
         </div>
       )}
       {task.question && !designPending && (
@@ -227,14 +339,15 @@ export function TaskView({ task, sessions, transcripts, permissions, ensureTrans
             <Markdown>{task.question.text}</Markdown>
           </div>
           <div className="input-row">
-            <textarea value={answer} onChange={(e) => setAnswer(e.target.value)} rows={2}
+            <Textarea value={answer} onChange={(e) => setAnswer(e.target.value)} rows={2}
+              className="min-h-14 flex-1 resize-y md:text-[13px]"
               placeholder="Your answer…"
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && answer.trim()) {
                   void sendAnswer();
                 }
               }} />
-            <button className="primary" disabled={busy || !answer.trim()} onClick={() => void sendAnswer()}>Answer</button>
+            <Button size="sm" disabled={busy || !answer.trim()} onClick={() => void sendAnswer()}>Answer</Button>
           </div>
         </div>
       )}
@@ -245,15 +358,17 @@ export function TaskView({ task, sessions, transcripts, permissions, ensureTrans
         <div className="resize-handle at-task-left" {...leftW.handleProps} />
         <section className="task-left">
           <PlanSummary task={task} />
-          <nav className="tabs">
-            <button className={tab === 'board' ? 'active' : ''} onClick={() => setTab('board')}>Board ({items.length})</button>
-            {task.report && <button className={tab === 'report' ? 'active' : ''} onClick={() => setTab('report')}>Report</button>}
-            {(task.retro || canRetro) && (
-              <button className={tab === 'retro' ? 'active' : ''} onClick={() => setTab('retro')}>
-                Retro{task.retro?.state === 'running' ? ' …' : ''}
-              </button>
-            )}
-          </nav>
+          <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)} className="gap-0">
+            <TabsList className={TAB_LIST}>
+              <TabsTrigger value="board" className={TAB_TRIGGER}>Board ({items.length})</TabsTrigger>
+              {task.report && <TabsTrigger value="report" className={TAB_TRIGGER}>Report</TabsTrigger>}
+              {(task.retro || canRetro) && (
+                <TabsTrigger value="retro" className={TAB_TRIGGER}>
+                  Retro{task.retro?.state === 'running' ? ' …' : ''}
+                </TabsTrigger>
+              )}
+            </TabsList>
+          </Tabs>
           <div className="tab-body">
             {tab === 'board' && (
               items.length === 0 ? (
@@ -297,22 +412,23 @@ export function TaskView({ task, sessions, transcripts, permissions, ensureTrans
           </div>
         </section>
         <section className="task-right">
-          <nav className="tabs agent-tabs">
-            {agentGroups(task.agents).map(({ role, agents }) =>
-              agents.length === 1 ? (
-                <button key={role} className={agents[0].name === agent?.name ? 'active' : ''}
-                  onClick={() => setAgentName(agents[0].name)} title={agentTitle(agents[0])}>
-                  <span className={`status ${agentDot(agents[0], sessions)}`} />
-                  {agents[0].name}
-                  {agentBadges(agents[0])}
-                </button>
-              ) : (
-                <AgentGroupMenu key={role} role={role} agents={agents} sessions={sessions} active={agent?.name}
-                  onSelect={setAgentName} perms={agents.reduce((n, a) => n + agentPerms(a), 0)}
-                  badges={agentBadges} title={agentTitle} />
-              ),
-            )}
-          </nav>
+          <Tabs value={agent?.name ?? ''} onValueChange={setAgentName} className="gap-0">
+            <TabsList className={TAB_LIST}>
+              {agentGroups(task.agents).map(({ role, agents }) =>
+                agents.length === 1 ? (
+                  <TabsTrigger key={role} value={agents[0].name} className={TAB_TRIGGER} title={agentTitle(agents[0])}>
+                    <span className={`status ${agentDot(agents[0], sessions)}`} />
+                    {agents[0].name}
+                    {agentBadges(agents[0])}
+                  </TabsTrigger>
+                ) : (
+                  <AgentGroupMenu key={role} role={role} agents={agents} sessions={sessions} active={agent?.name}
+                    onSelect={setAgentName} perms={agents.reduce((n, a) => n + agentPerms(a), 0)}
+                    badges={agentBadges} title={agentTitle} />
+                ),
+              )}
+            </TabsList>
+          </Tabs>
           {agent && session ? (
             <SessionView
               key={session.id}
@@ -367,7 +483,7 @@ function PlanSummary({ task }: { task: Task }) {
           <ol className="plan-items">
             {items.map((i) => (
               <li key={i.id}>
-                <span className={`pill item-status-${i.status}`}>{i.status.replace('_', ' ')}</span> {i.title}
+                <ItemStatusPill status={i.status} className="px-1.5 text-[10px]" /> {i.title}
               </li>
             ))}
           </ol>
@@ -423,65 +539,39 @@ function AgentGroupMenu({ role, agents, sessions, active, onSelect, perms, badge
   badges: (a: TaskAgent) => React.ReactNode;
   title: (a: TaskAgent) => string;
 }) {
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
   const current = agents.find((a) => a.name === active);
   const questions = agents.filter((a) => a.pendingQuestion).length;
 
-  useEffect(() => {
-    if (!pos) return;
-    const close = () => setPos(null);
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (!menuRef.current?.contains(t) && !buttonRef.current?.contains(t)) close();
-    };
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
-    const onScroll = (e: Event) => !menuRef.current?.contains(e.target as Node) && close();
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    window.addEventListener('resize', close);
-    window.addEventListener('scroll', onScroll, true);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-      window.removeEventListener('resize', close);
-      window.removeEventListener('scroll', onScroll, true);
-    };
-  }, [pos]);
-
-  const toggle = () => {
-    if (pos) return setPos(null);
-    // Fixed position: the tab strip scrolls horizontally and would clip an absolute menu.
-    const r = buttonRef.current!.getBoundingClientRect();
-    setPos({ top: r.bottom + 2, left: Math.max(8, Math.min(r.left, window.innerWidth - 248)) });
-  };
-
   return (
-    <>
-      <button ref={buttonRef} className={`agent-group-toggle${current ? ' active' : ''}`} onClick={toggle}
-        title={agents.map((a) => a.name).join(', ')}>
-        <span className={`status ${current ? agentDot(current, sessions) : groupDot(agents, sessions)}`} />
-        {current ? current.name : `${roleLabel(role)} (${agents.length})`}
-        {perms > 0 && <span className="badge warn">?</span>}
-        {questions > 0 && <span className="badge" title={`${questions} waiting for the orchestrator`}>Q</span>}
-        <span className="chevron">▾</span>
-      </button>
-      {pos && (
-        <div ref={menuRef} className="agent-menu" style={{ top: pos.top, left: pos.left }}>
-          <div className="agent-menu-title">{roleLabel(role)} ({agents.length})</div>
-          {agents.map((a) => (
-            <button key={a.name} className={a.name === active ? 'active' : ''} title={title(a)}
-              onClick={() => { onSelect(a.name); setPos(null); }}>
-              <span className={`status ${agentDot(a, sessions)}`} />
-              <span className="agent-menu-name">{a.name}</span>
-              {a.itemId && <span className="muted mono">{a.itemId}</span>}
-              {badges(a)}
-            </button>
-          ))}
-        </div>
-      )}
-    </>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="sm" title={agents.map((a) => a.name).join(', ')}
+          className={cn(
+            'h-7 gap-1.5 border border-transparent px-3 py-1 text-[13px] font-normal text-foreground/60 hover:text-foreground',
+            current && 'border-input bg-input/30 text-foreground',
+          )}>
+          <span className={`status ${current ? agentDot(current, sessions) : groupDot(agents, sessions)}`} />
+          {current ? current.name : `${roleLabel(role)} (${agents.length})`}
+          {perms > 0 && <PermBadge />}
+          {questions > 0 && <Badge variant="outline" className={PILL} title={`${questions} waiting for the orchestrator`}>Q</Badge>}
+          <ChevronDown className="size-3 opacity-70" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="max-h-[60vh] min-w-[200px] max-w-[320px]">
+        <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-normal tracking-wide text-muted-foreground uppercase">
+          {roleLabel(role)} ({agents.length})
+        </DropdownMenuLabel>
+        {agents.map((a) => (
+          <DropdownMenuItem key={a.name} title={title(a)} onSelect={() => onSelect(a.name)}
+            className={cn('gap-1.5 text-[13px] whitespace-nowrap', a.name === active && 'bg-accent font-semibold')}>
+            <span className={`status ${agentDot(a, sessions)}`} />
+            <span className="flex-1 truncate">{a.name}</span>
+            {a.itemId && <span className="font-mono text-[11px] text-muted-foreground">{a.itemId}</span>}
+            {badges(a)}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -517,22 +607,22 @@ function ItemCard({ item, task, onAgent }: { item: WorkItem; task: Task; onAgent
     <div className={`item-card item-${item.status}`} onClick={() => setOpen(!open)}>
       <div className="item-head">
         <span className="mono muted">{item.id}</span>
-        <span className={`pill item-status-${item.status}`}>{item.status.replace('_', ' ')}</span>
+        <ItemStatusPill status={item.status} />
       </div>
       <div className="item-title">{item.title}</div>
       <div className="item-meta">
-        {item.kind === 'design' && <span className="pill">design</span>}
-        {item.mode === 'shared' && <span className="pill">shared</span>}
-        {item.validators.map((v) => <span key={v} className="pill">{v}</span>)}
-        {item.attempts > 0 && <span className="pill warn-pill">fix {item.attempts}</span>}
+        {item.kind === 'design' && <Badge variant="outline" className={PILL}>design</Badge>}
+        {item.mode === 'shared' && <Badge variant="outline" className={PILL}>shared</Badge>}
+        {item.validators.map((v) => <Badge key={v} variant="outline" className={PILL}>{v}</Badge>)}
+        {item.attempts > 0 && <Badge variant="outline" className={cn(PILL, WARN)}>fix {item.attempts}</Badge>}
         {item.dependsOn.length > 0 && <span className="muted">after {item.dependsOn.join(', ')}</span>}
       </div>
       {agents.length > 0 && (
         <div className="item-agents">
           {agents.map((a) => (
-            <button key={a.name} className="link" onClick={(e) => { e.stopPropagation(); onAgent(a.name); }}>
+            <Button key={a.name} variant="link" className={AGENT_LINK} onClick={(e) => { e.stopPropagation(); onAgent(a.name); }}>
               {a.name}{a.pendingQuestion ? ' (asking)' : a.busy ? ' …' : ''}
-            </button>
+            </Button>
           ))}
         </div>
       )}
@@ -564,17 +654,17 @@ function BranchCheckCard({ task, agents, onAgent }: { task: Task; agents: TaskAg
     <div className="item-card item-in_review">
       <div className="item-head">
         <span className="mono muted">{task.branch ?? 'task branch'}</span>
-        <span className="pill item-status-in_review">in review</span>
+        <ItemStatusPill status="in_review" />
       </div>
       <div className="item-title">Whole task branch</div>
       <div className="item-meta">
-        {[...new Set(agents.map((a) => a.role))].map((r) => <span key={r} className="pill">{r}</span>)}
+        {[...new Set(agents.map((a) => a.role))].map((r) => <Badge key={r} variant="outline" className={PILL}>{r}</Badge>)}
       </div>
       <div className="item-agents">
         {agents.map((a) => (
-          <button key={a.name} className="link" onClick={() => onAgent(a.name)}>
+          <Button key={a.name} variant="link" className={AGENT_LINK} onClick={() => onAgent(a.name)}>
             {a.name}{a.pendingQuestion ? ' (asking)' : ' …'}
-          </button>
+          </Button>
         ))}
       </div>
     </div>

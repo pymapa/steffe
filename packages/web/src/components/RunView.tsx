@@ -1,8 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { ArrowDown, Pencil, Plus, RefreshCw, X } from 'lucide-react';
 import type { DbConnection, Project, RunContainerListing, RunLine, RunOverview, RunScript, RunService, RunStatus } from '@steffe/shared';
 import { api } from '../lib/api';
 import { runLogKey } from '../lib/useSteffe';
 import { useFollowTail } from '../lib/useFollowTail';
+import { cn } from '@/lib/utils';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 interface Props {
   project: Project;
@@ -54,6 +63,10 @@ function writeTabOrder(projectId: string, order: string[]) {
   }
 }
 
+/** A tab over the log, in the look of the app's other tab bars (a raised tab joined to the log below). */
+const TAB_CLASS =
+  'flex-none rounded-b-none border-b-0 px-3 py-1.5 text-[13px] font-normal text-muted-foreground data-[state=active]:border-border data-[state=active]:bg-background data-[state=active]:shadow-none dark:data-[state=active]:border-border dark:data-[state=active]:bg-background';
+
 const STATE_CLASS: Record<RunStatus['state'], string> = {
   starting: 'status-starting',
   running: 'status-idle',
@@ -86,6 +99,7 @@ export function RunView({ project, runs, runLogs, ensureRunLog }: Props) {
   const [allScripts, setAllScripts] = useState(false);
   const [podmanBusy, setPodmanBusy] = useState(false);
   const [containerLog, setContainerLog] = useState<string | null>(null);
+  const fieldId = useId();
 
   const runOf = (id: string) => runs.find((r) => r.projectId === project.id && r.serviceId === id);
   const checkouts = overview?.checkouts ?? [{ path: project.path, label: 'Main checkout' }];
@@ -285,7 +299,7 @@ export function RunView({ project, runs, runLogs, ensureRunLog }: Props) {
     if (tab.kind === 'container') setContainerTabs((t) => t.filter((id) => id !== tab.id));
     if (sel.kind === tab.kind && 'id' in sel && 'id' in tab && sel.id === tab.id) setSel({ kind: 'all' });
   };
-  const isSel = (tab: LogSel) => sel.kind === tab.kind && (!('id' in tab) || ('id' in sel && sel.id === tab.id));
+  const selKey = sel.kind === 'all' ? 'all' : `${sel.kind === 'service' ? 's' : 'c'}:${sel.id}`;
 
   const serviceRow = (s: RunService) => {
     const r = runOf(s.id);
@@ -298,14 +312,14 @@ export function RunView({ project, runs, runLogs, ensureRunLog }: Props) {
           <span className="title">{s.name}</span>
           <span className="run-actions" onClick={(e) => e.stopPropagation()}>
             {live(r)
-              ? <button className="small" disabled={r!.state === 'stopping'} onClick={() => void stop(s)}>Stop</button>
-              : <button className="small" onClick={() => void start(s)}>Start</button>}
+              ? <Button variant="outline" size="xs" disabled={r!.state === 'stopping'} onClick={() => void stop(s)}>Stop</Button>
+              : <Button variant="outline" size="xs" onClick={() => void start(s)}>Start</Button>}
             {live(r) && (
-              <button className="small" title="Restart" onClick={() => void act(async () => {
+              <Button variant="outline" size="icon-xs" title="Restart" aria-label="Restart" onClick={() => void act(async () => {
                 await api.stopService(project.id, s.id);
-              }).then(() => waitAndStart(s))}>↻</button>
+              }).then(() => waitAndStart(s))}><RefreshCw /></Button>
             )}
-            <button className="small" title="Edit" onClick={() => setEditing({ ...s })}>✎</button>
+            <Button variant="outline" size="icon-xs" title="Edit" aria-label="Edit" onClick={() => setEditing({ ...s })}><Pencil /></Button>
           </span>
         </div>
         <div className="meta">
@@ -340,26 +354,39 @@ export function RunView({ project, runs, runLogs, ensureRunLog }: Props) {
 
   const editor = editing && (
     <div className="run-editor" onKeyDown={(e) => e.key === 'Escape' && setEditing(null)}>
-      <label>Name<input autoFocus value={editing.name} placeholder="Frontend" onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></label>
-      <label>Command<input className="mono" value={editing.command} placeholder="npm run dev"
-        onChange={(e) => setEditing({ ...editing, command: e.target.value })}
-        onKeyDown={(e) => e.key === 'Enter' && void saveEdit()} /></label>
-      <div className="run-editor-row">
-        <label>Folder<input className="mono" value={editing.cwd ?? ''} placeholder="checkout root"
-          onChange={(e) => setEditing({ ...editing, cwd: e.target.value })} /></label>
-        <label>Ports<input className="mono" value={(editing.ports ?? []).join(', ')} placeholder="3000, 4000"
-          onChange={(e) => setEditing({ ...editing, ports: e.target.value.split(/[\s,]+/).filter(Boolean).map(Number).filter((n) => n > 0) })} /></label>
+      <div className="grid gap-1.5">
+        <Label htmlFor={`${fieldId}-name`} className="text-xs font-normal text-muted-foreground">Name</Label>
+        <Input id={`${fieldId}-name`} className="h-8" autoFocus value={editing.name} placeholder="Frontend"
+          onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
       </div>
-      <div className="run-editor-row end">
+      <div className="grid gap-1.5">
+        <Label htmlFor={`${fieldId}-command`} className="text-xs font-normal text-muted-foreground">Command</Label>
+        <Input id={`${fieldId}-command`} className="h-8 font-mono" value={editing.command} placeholder="npm run dev"
+          onChange={(e) => setEditing({ ...editing, command: e.target.value })}
+          onKeyDown={(e) => e.key === 'Enter' && void saveEdit()} />
+      </div>
+      <div className="flex items-end gap-2">
+        <div className="grid flex-1 gap-1.5">
+          <Label htmlFor={`${fieldId}-cwd`} className="text-xs font-normal text-muted-foreground">Folder</Label>
+          <Input id={`${fieldId}-cwd`} className="h-8 font-mono" value={editing.cwd ?? ''} placeholder="checkout root"
+            onChange={(e) => setEditing({ ...editing, cwd: e.target.value })} />
+        </div>
+        <div className="grid flex-1 gap-1.5">
+          <Label htmlFor={`${fieldId}-ports`} className="text-xs font-normal text-muted-foreground">Ports</Label>
+          <Input id={`${fieldId}-ports`} className="h-8 font-mono" value={(editing.ports ?? []).join(', ')} placeholder="3000, 4000"
+            onChange={(e) => setEditing({ ...editing, ports: e.target.value.split(/[\s,]+/).filter(Boolean).map(Number).filter((n) => n > 0) })} />
+        </div>
+      </div>
+      <div className="flex items-center gap-2">
         {services.some((s) => s.id === editing.id) && (
-          <button className="danger" onClick={() => void save(services.filter((s) => s.id !== editing.id)).then(() => {
+          <Button variant="outline" size="sm" className="text-destructive" onClick={() => void save(services.filter((s) => s.id !== editing.id)).then(() => {
             setEditing(null);
             if (sel.kind === 'service' && sel.id === editing.id) setSel({ kind: 'all' });
-          })}>Remove</button>
+          })}>Remove</Button>
         )}
-        <span style={{ flex: 1 }} />
-        <button onClick={() => setEditing(null)}>Cancel</button>
-        <button className="primary" disabled={!editing.name.trim() || !editing.command.trim()} onClick={() => void saveEdit()}>Save</button>
+        <span className="flex-1" />
+        <Button variant="outline" size="sm" onClick={() => setEditing(null)}>Cancel</Button>
+        <Button size="sm" disabled={!editing.name.trim() || !editing.command.trim()} onClick={() => void saveEdit()}>Save</Button>
       </div>
     </div>
   );
@@ -372,19 +399,28 @@ export function RunView({ project, runs, runLogs, ensureRunLog }: Props) {
           <div className="meta">{project.name}’s servers, containers and databases.</div>
         </div>
         <div className="actions">
-          <select className="run-checkout" value={checkout} onChange={(e) => setCheckout(e.target.value)} title="Where Start runs the servers">
-            {checkouts.map((c) => <option key={c.path} value={c.path}>{c.label}</option>)}
-          </select>
-          {services.length > 0 && !allLive && <button className="primary" onClick={() => void startAll()}>Start all</button>}
-          {anyLive && <button onClick={() => void stopAll()}>Stop all</button>}
+          <Select value={checkout} onValueChange={setCheckout}>
+            <SelectTrigger size="sm" className="min-w-[180px] max-w-[280px]" title="Where Start runs the servers">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {checkouts.map((c) => <SelectItem key={c.path} value={c.path}>{c.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          {services.length > 0 && !allLive && <Button size="sm" onClick={() => void startAll()}>Start all</Button>}
+          {anyLive && <Button variant="outline" size="sm" onClick={() => void stopAll()}>Stop all</Button>}
         </div>
       </header>
-      {error && <div className="error banner" onClick={() => setError(null)}>{error}</div>}
+      {error && (
+        <Alert variant="destructive" className="mx-5 my-2 w-auto cursor-pointer px-2.5 py-2" onClick={() => setError(null)}>
+          <AlertDescription className="font-mono text-xs whitespace-pre-wrap">{error}</AlertDescription>
+        </Alert>
+      )}
       <div className="task-body run-body">
         <section className="task-left run-left">
           <div className="column-head">
             <h1>Servers <span className="muted">{services.length || ''}</span></h1>
-            <button className="small" onClick={() => setEditing(newService())}>+ Add</button>
+            <Button variant="outline" size="xs" onClick={() => setEditing(newService())}><Plus />Add</Button>
           </div>
           {editing && !services.some((s) => s.id === editing.id) && editor}
           <ul className="session-list">
@@ -399,9 +435,9 @@ export function RunView({ project, runs, runLogs, ensureRunLog }: Props) {
               Scripts <span className="muted">{shownScripts.length || ''}</span>
             </h1>
             {scripts.some((g) => !g.server) && (
-              <button className="small" onClick={() => setAllScripts(!allScripts)}>
+              <Button variant="outline" size="xs" onClick={() => setAllScripts(!allScripts)}>
                 {allScripts ? 'Servers only' : `All ${scripts.length}`}
-              </button>
+              </Button>
             )}
           </div>
           <ul className="session-list run-scripts">
@@ -421,8 +457,8 @@ export function RunView({ project, runs, runLogs, ensureRunLog }: Props) {
                       <span className="run-script-name mono">{g.name}</span>
                       <span className="run-script-detail mono muted">{g.detail}</span>
                       {live(r)
-                        ? <button className="small" disabled={r!.state === 'stopping'} onClick={(e) => { e.stopPropagation(); void stop(svc!); }}>Stop</button>
-                        : <button className="small" onClick={(e) => { e.stopPropagation(); void startScript(g); }}>Start</button>}
+                        ? <Button variant="outline" size="xs" disabled={r!.state === 'stopping'} onClick={(e) => { e.stopPropagation(); void stop(svc!); }}>Stop</Button>
+                        : <Button variant="outline" size="xs" onClick={(e) => { e.stopPropagation(); void startScript(g); }}>Start</Button>}
                     </div>
                     </div>
                   );
@@ -433,7 +469,7 @@ export function RunView({ project, runs, runLogs, ensureRunLog }: Props) {
 
           <div className="column-head">
             <h1>Containers <span className="muted">{containers?.containers.length || ''}{containers?.engine ? ` · ${containers.engine}` : ''}</span></h1>
-            <button className="small" onClick={loadContainers} title="Refresh">↻</button>
+            <Button variant="outline" size="icon-xs" onClick={loadContainers} title="Refresh" aria-label="Refresh"><RefreshCw /></Button>
           </div>
           <ul className="session-list">
             {!containers && <li className="muted pr-note">Loading…</li>}
@@ -442,9 +478,9 @@ export function RunView({ project, runs, runLogs, ensureRunLog }: Props) {
                 {containers.reason}
                 {containers.podmanStopped && (
                   <div className="run-podman">
-                    <button className="small" disabled={podmanBusy} onClick={() => void startPodman()}>
+                    <Button variant="outline" size="xs" disabled={podmanBusy} onClick={() => void startPodman()}>
                       {podmanBusy ? 'Starting Podman…' : 'Start Podman'}
-                    </button>
+                    </Button>
                   </div>
                 )}
               </li>
@@ -462,9 +498,12 @@ export function RunView({ project, runs, runLogs, ensureRunLog }: Props) {
                     <span className="title" title={c.name}>{c.composeService ?? c.name}</span>
                     <span className="run-actions" onClick={(e) => e.stopPropagation()}>
                       {up
-                        ? <button className="small" onClick={() => void act(() => api.containerAction(project.id, c.id, 'stop')).then(loadContainers)}>Stop</button>
-                        : <button className="small" onClick={() => void act(() => api.containerAction(project.id, c.id, 'start')).then(loadContainers)}>Start</button>}
-                      {up && <button className="small" title="Restart" onClick={() => void act(() => api.containerAction(project.id, c.id, 'restart')).then(loadContainers)}>↻</button>}
+                        ? <Button variant="outline" size="xs" onClick={() => void act(() => api.containerAction(project.id, c.id, 'stop')).then(loadContainers)}>Stop</Button>
+                        : <Button variant="outline" size="xs" onClick={() => void act(() => api.containerAction(project.id, c.id, 'start')).then(loadContainers)}>Start</Button>}
+                      {up && (
+                        <Button variant="outline" size="icon-xs" title="Restart" aria-label="Restart"
+                          onClick={() => void act(() => api.containerAction(project.id, c.id, 'restart')).then(loadContainers)}><RefreshCw /></Button>
+                      )}
                     </span>
                   </div>
                   <div className="meta"><span className="mono status-detail" title={c.image}>{c.image}</span><span>{c.status}</span></div>
@@ -478,14 +517,16 @@ export function RunView({ project, runs, runLogs, ensureRunLog }: Props) {
             <h1 title="Databases the checkout's .env files point at, checked by opening a connection from this machine">
               Databases <span className="muted">{dbs?.length || ''}</span>
             </h1>
-            <button className="small" onClick={loadDbs} title="Check again">↻</button>
+            <Button variant="outline" size="icon-xs" onClick={loadDbs} title="Check again" aria-label="Check again"><RefreshCw /></Button>
           </div>
           {(containers?.engine === 'podman' || containers?.podmanStopped || project.runStartPodman || usesPodman) && (
-            <label className="run-option" title="Before starting a server whose command runs podman, start podman's VM if it is down">
-              <input type="checkbox" checked={!!project.runStartPodman}
-                onChange={(e) => void act(() => api.setRunStartPodman(project.id, e.target.checked))} />
-              Start Podman when a server needs it
-            </label>
+            <div className="flex items-center gap-1.5 px-1 pt-0.5 pb-1.5" title="Before starting a server whose command runs podman, start podman's VM if it is down">
+              <Checkbox id={`${fieldId}-podman`} checked={!!project.runStartPodman}
+                onCheckedChange={(v) => void act(() => api.setRunStartPodman(project.id, v === true))} />
+              <Label htmlFor={`${fieldId}-podman`} className="cursor-pointer text-xs font-normal text-muted-foreground">
+                Start Podman when a server needs it
+              </Label>
+            </div>
           )}
 
           <ul className="session-list">
@@ -506,42 +547,55 @@ export function RunView({ project, runs, runLogs, ensureRunLog }: Props) {
         </section>
 
         <section className="task-right run-right">
-          <div className="tabs run-tabs">
-            <button className={isSel({ kind: 'all' }) ? 'active' : ''} onClick={() => setSel({ kind: 'all' })}>All servers</button>
-            {orderedTabs.map((t) => (
-              <button
-                key={t.key}
-                draggable
-                className={`${isSel(t.tab) ? 'active' : ''} ${drag?.over === t.key ? `drop-${drag.side}` : ''} ${drag?.key === t.key ? 'dragging' : ''}`}
-                onClick={() => setSel(t.tab)}
-                title={t.title}
-                onDragStart={(e) => {
-                  e.dataTransfer.effectAllowed = 'move';
-                  e.dataTransfer.setData('text/plain', t.key);
-                  setDrag({ key: t.key, over: null, side: 'before' });
-                }}
-                onDragOver={(e) => {
-                  if (!drag || drag.key === t.key) return;
-                  e.preventDefault();
-                  const box = e.currentTarget.getBoundingClientRect();
-                  const side = e.clientX < box.left + box.width / 2 ? 'before' : 'after';
-                  if (drag.over !== t.key || drag.side !== side) setDrag({ ...drag, over: t.key, side });
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  if (drag) moveTab(drag.key, t.key, drag.side);
-                  setDrag(null);
-                }}
-                onDragEnd={() => setDrag(null)}
-              >
-                <span className={`status ${t.dot}`} />
-                {t.label}
-                {t.closable && (
-                  <span className="run-tab-close" title="Close" onClick={(e) => { e.stopPropagation(); closeTab(t.tab); }}>×</span>
-                )}
-              </button>
-            ))}
-          </div>
+          <Tabs value={selKey} onValueChange={(v) => setSel(v === 'all' ? { kind: 'all' } : orderedTabs.find((t) => t.key === v)?.tab ?? { kind: 'all' })}
+            className="shrink-0 gap-0 overflow-x-auto border-b border-border bg-card px-2.5 pt-1.5">
+            <TabsList className="h-auto gap-0.5 rounded-none bg-transparent p-0">
+              <TabsTrigger value="all" className={TAB_CLASS}>All servers</TabsTrigger>
+              {orderedTabs.map((t) => (
+                <TabsTrigger
+                  key={t.key}
+                  value={t.key}
+                  draggable
+                  className={cn(
+                    TAB_CLASS,
+                    'cursor-grab',
+                    drag?.key === t.key && 'opacity-45',
+                    drag?.over === t.key && (drag.side === 'before' ? 'shadow-[inset_2px_0_0_var(--accent)]' : 'shadow-[inset_-2px_0_0_var(--accent)]'),
+                  )}
+                  title={t.title}
+                  onDragStart={(e) => {
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', t.key);
+                    setDrag({ key: t.key, over: null, side: 'before' });
+                  }}
+                  onDragOver={(e) => {
+                    if (!drag || drag.key === t.key) return;
+                    e.preventDefault();
+                    const box = e.currentTarget.getBoundingClientRect();
+                    const side = e.clientX < box.left + box.width / 2 ? 'before' : 'after';
+                    if (drag.over !== t.key || drag.side !== side) setDrag({ ...drag, over: t.key, side });
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (drag) moveTab(drag.key, t.key, drag.side);
+                    setDrag(null);
+                  }}
+                  onDragEnd={() => setDrag(null)}
+                >
+                  <span className={`status size-[7px] ${t.dot}`} />
+                  {t.label}
+                  {t.closable && (
+                    <span role="button" aria-label="Close" title="Close"
+                      className="ml-0.5 rounded-sm p-0.5 text-muted-foreground hover:bg-secondary hover:text-foreground"
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={(e) => { e.stopPropagation(); closeTab(t.tab); }}>
+                      <X className="size-3" />
+                    </span>
+                  )}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
           <div className="run-log-head">
             {sel.kind === 'all' && (
               <span className="muted">
@@ -557,12 +611,12 @@ export function RunView({ project, runs, runLogs, ensureRunLog }: Props) {
             )}
             {selContainer && <span className="muted">{selContainer.status} · last 1000 lines</span>}
             <span style={{ flex: 1 }} />
-            <input className="run-filter" placeholder="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} />
+            <Input className="h-7 w-[180px] text-xs" placeholder="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} />
             {selService && (
-              <button className="small" onClick={() => void act(async () => {
+              <Button variant="outline" size="xs" onClick={() => void act(async () => {
                 await api.clearServiceLog(project.id, selService.id);
                 ensureRunLog(project.id, selService.id, true);
-              })}>Clear</button>
+              })}>Clear</Button>
             )}
           </div>
           <div className="run-log mono" ref={tail.ref}>
@@ -580,7 +634,9 @@ export function RunView({ project, runs, runLogs, ensureRunLog }: Props) {
               ))
             )}
           </div>
-          {!tail.following && <button className="small run-jump" onClick={tail.jump}>↓ Latest</button>}
+          {!tail.following && (
+            <Button variant="outline" size="xs" className="absolute right-5 bottom-4" onClick={tail.jump}><ArrowDown />Latest</Button>
+          )}
         </section>
       </div>
     </div>

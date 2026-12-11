@@ -28,6 +28,10 @@ Typing `/` in a chat lists the skills the user can invoke (`loadSlashSkills` in
 `catalog.ts`, `GET /api/projects/:id/skills`): Steffe's (task agents only),
 the project's and the user's, including enabled Claude Code plugins' skills.
 
+The left column always shows the branch checked out in the project's main
+checkout (`readHead` in `git.ts` reads `.git/HEAD` without running git;
+`GET /api/projects/:id/head`, polled by `useHead`).
+
 Each project also has a plain todo list (`Todo`, `packages/server/src/todos.ts`,
 all projects in `~/.steffe/todos.json`; `TodoView.tsx`). A todo can start an
 orchestrator session with its text as the request.
@@ -92,6 +96,12 @@ leaves retros to the button on the task's Retro tab.
 
 - All server <-> web types live in `packages/shared/src/index.ts`. Change the
   wire protocol there first, then both sides.
+- UI: build new and reworked UI from shadcn components (`packages/web/src/components/ui`,
+  add more with `npx shadcn@latest add <name>` in `packages/web`; check the generated
+  `cn` import is `@/lib/utils`) and Tailwind classes, not hand-made widgets. The older
+  hand-written CSS (`styles.css`) sits in the `legacy` cascade layer below Tailwind's
+  utilities, and its element rules skip `[data-slot]` (shadcn) elements; Tailwind's
+  preflight is left out (`index.css`). shadcn's colour tokens map to the palette there.
 - `ManagedSession` (`packages/server/src/session.ts`) is the only place that
   runs SDK queries. Keep SDK message handling there; the rest of the server only
   sees `TranscriptEntry` / `SessionSummary`. The one exception is

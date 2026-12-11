@@ -3,10 +3,10 @@ import { useSteffe } from './lib/useSteffe';
 import { usePullRequests } from './lib/usePullRequests';
 import { useCatalog } from './lib/useCatalog';
 import { useTodos } from './lib/useTodos';
+import { useHead } from './lib/useHead';
 import { SkillsContext, useSkills } from './lib/useSkills';
 import { TodoView } from './components/TodoView';
-import { CatalogView } from './components/CatalogView';
-import { NewCatalogForm } from './components/NewCatalogForm';
+import { CatalogModal, type CatalogSelection } from './components/CatalogModal';
 import { api } from './lib/api';
 import { Sidebar, type Selection } from './components/Sidebar';
 import { ProjectTabs } from './components/ProjectTabs';
@@ -22,6 +22,8 @@ import { PullRequestView } from './components/PullRequestView';
 import { PrColumn } from './components/PrColumn';
 import { DirectoryPicker } from './components/DirectoryPicker';
 import { useResizable } from './lib/useResizable';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 const ACTIVE_KEY = 'steffe.activeProject';
 
@@ -39,6 +41,9 @@ export function App() {
   /** What's open in the middle column, remembered per project tab. */
   const [selections, setSelections] = useState<Record<string, Selection>>({});
   const [opening, setOpening] = useState(false);
+  /** The agents & skills window: open or not, and what it shows, per project. */
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [catalogSels, setCatalogSels] = useState<Record<string, CatalogSelection>>({});
   const [browseRoot, setBrowseRoot] = useState('');
   const sidebarW = useResizable({ key: 'sidebar', initial: 260, min: 180, max: 520, unit: 'px', dir: 1 });
   const prColW = useResizable({ key: 'prColumn', initial: 300, min: 200, max: 600, unit: 'px', dir: -1 });
@@ -48,6 +53,7 @@ export function App() {
   const { catalog, reload: reloadCatalog } = useCatalog(project?.id ?? null);
   const { todos, reload: reloadTodos } = useTodos(project?.id ?? null);
   const skills = useSkills(project);
+  const head = useHead(project?.id ?? null);
   const selection: Selection = (project && selections[project.id]) || { kind: 'new-task' };
   const session = selection.kind === 'session' ? state.sessions.find((s) => s.id === selection.id) ?? null : null;
   const task = selection.kind === 'task' ? state.tasks.find((t) => t.id === selection.id) ?? null : null;
@@ -87,6 +93,12 @@ export function App() {
     setSelections((s) => ({ ...s, [pid]: sel }));
   }
 
+  function openCatalog(sel?: CatalogSelection) {
+    if (!projectId) return;
+    if (sel) setCatalogSels((s) => ({ ...s, [projectId]: sel }));
+    setCatalogOpen(true);
+  }
+
   const openProject = async (path: string) => {
     const { project: p, created } = await api.openProject({ path });
     setOpening(false);
@@ -101,7 +113,7 @@ export function App() {
     main = (
       <div className="empty">
         <p>Open a project to get started.</p>
-        <button className="primary" onClick={() => setOpening(true)}>Open project…</button>
+        <Button size="sm" onClick={() => setOpening(true)}>Open project…</Button>
       </div>
     );
   } else if (task) {
@@ -135,7 +147,7 @@ export function App() {
         transcripts={state.transcripts}
         permissions={state.permissions}
         ensureTranscript={(id) => void ensureTranscript(id)}
-        onOpenEntry={(entryKind, name) => select({ kind: 'catalog', entryKind, source: 'project', name })}
+        onOpenEntry={(entryKind, name) => openCatalog({ kind: 'entry', entryKind, source: 'project', name })}
       />
     );
   } else if (selection.kind === 'sandbox') {
@@ -145,32 +157,6 @@ export function App() {
   } else if (selection.kind === 'todos') {
     main = (
       <TodoView key={project.id} project={project} todos={todos} reload={reloadTodos} onTaskStarted={(t) => select({ kind: 'task', id: t.id })} />
-    );
-  } else if (selection.kind === 'catalog') {
-    const list = selection.entryKind === 'agent' ? catalog?.agents : catalog?.skills;
-    const entry = list?.find((e) => e.source === selection.source && e.name === selection.name);
-    main = entry ? (
-      <CatalogView
-        key={entry.path}
-        project={project}
-        entry={entry}
-        startEditing={selection.edit}
-        onSaved={() => void reloadCatalog()}
-      />
-    ) : (
-      <div className="pad muted">{catalog ? 'Not found.' : 'Loading…'}</div>
-    );
-  } else if (selection.kind === 'new-catalog') {
-    main = (
-      <NewCatalogForm
-        key={`${project.id}:${selection.entryKind}`}
-        project={project}
-        kind={selection.entryKind}
-        onCreated={async (e) => {
-          await reloadCatalog();
-          select({ kind: 'catalog', entryKind: e.kind, source: e.source, name: e.name, edit: true });
-        }}
-      />
     );
   } else if (selection.kind === 'pr') {
     main = (
@@ -226,8 +212,10 @@ export function App() {
             todos={todos}
             sandbox={sandbox}
             runs={state.runs}
+            head={head}
             selection={selection}
             onSelect={(sel) => select(sel)}
+            onOpenCatalog={() => openCatalog()}
           />
         )}
         <main className="main"><SkillsContext.Provider value={skills}>{main}</SkillsContext.Provider></main>
@@ -244,20 +232,34 @@ export function App() {
         {project && <div className="resize-handle at-sidebar" {...sidebarW.handleProps} />}
         {project && <div className="resize-handle at-prcol" {...prColW.handleProps} />}
       </div>
-      {opening && (
-        <div className="modal-backdrop" onClick={() => setOpening(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h2>Open project</h2>
-            <p className="muted">Pick a repository or folder. Tasks and sessions run in it.</p>
+      {project && (
+        <CatalogModal
+          key={project.id}
+          project={project}
+          catalog={catalog}
+          open={catalogOpen}
+          onOpenChange={setCatalogOpen}
+          selection={catalogSels[project.id] ?? { kind: 'none' }}
+          onSelect={(sel) => setCatalogSels((s) => ({ ...s, [project.id]: sel }))}
+          reload={reloadCatalog}
+        />
+      )}
+      <Dialog open={opening} onOpenChange={setOpening}>
+        <DialogContent className="top-[10vh] w-[min(640px,92vw)] max-w-none translate-y-0 gap-2.5 bg-card p-[18px] sm:max-w-none">
+          <DialogHeader>
+            <DialogTitle>Open project</DialogTitle>
+            <DialogDescription>Pick a repository or folder. Tasks and sessions run in it.</DialogDescription>
+          </DialogHeader>
+          {opening && (
             <DirectoryPicker
               initialPath={project?.path ?? browseRoot}
               recent={recentPaths}
               onSelect={(p) => { void openProject(p); }}
               onCancel={() => setOpening(false)}
             />
-          </div>
-        </div>
-      )}
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

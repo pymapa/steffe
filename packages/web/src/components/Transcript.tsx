@@ -3,6 +3,10 @@ import type { TranscriptEntry } from '@steffe/shared';
 import { useFollowTail } from '../lib/useFollowTail';
 import { useResizable } from '../lib/useResizable';
 import { Markdown } from './Markdown';
+import { ArrowDown, ChevronRight } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 
 /**
  * A session split in two: the conversation (user and assistant text) and the
@@ -44,16 +48,28 @@ export function Transcript({
           header={
             <div className="pane-header">
               <span>Events · {events.length}</span>
-              <button className="link" onClick={toggle} title="Hide event flow">hide</button>
+              <Button
+                variant="link"
+                className="h-auto p-0 font-mono text-[11px] tracking-normal normal-case"
+                onClick={toggle}
+                title="Hide event flow"
+              >
+                hide
+              </Button>
             </div>
           }
         >
           {events.length === 0 ? <div className="muted">No events yet.</div> : <Events events={events} />}
         </Pane>
       ) : (
-        <button className="events-show" onClick={toggle} title="Show event flow">
+        <Button
+          variant="ghost"
+          className="h-auto rounded-none border-l border-border bg-card px-1 py-3 font-mono text-[11px] font-normal text-muted-foreground [writing-mode:vertical-rl]"
+          onClick={toggle}
+          title="Show event flow"
+        >
           Events · {events.length}
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -71,7 +87,16 @@ function Pane({ resetKey, className, header, children }: {
       {header}
       <div className="transcript-wrap">
         <div className="transcript-scroll" ref={tail.ref}>{children}</div>
-        {!tail.following && <button className="jump-latest" onClick={tail.jump}>↓ Latest</button>}
+        {!tail.following && (
+          <Button
+            variant="secondary"
+            size="xs"
+            className="absolute right-5 bottom-3 rounded-full px-3 shadow-[0_2px_8px_rgba(0,0,0,.35)]"
+            onClick={tail.jump}
+          >
+            <ArrowDown /> Latest
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -236,11 +261,11 @@ function Events({ events }: { events: FlowEvent[] }) {
 function EventBody({ ev }: { ev: FlowEvent }) {
   switch (ev.kind) {
     case 'thinking':
-      return <details className="block-thinking"><summary>thinking · {firstLine(ev.text)}</summary><pre>{ev.text}</pre></details>;
+      return <Fold summary={`thinking · ${firstLine(ev.text)}`}><pre>{ev.text}</pre></Fold>;
     case 'system':
       return <div className="event-system">{ev.text}</div>;
     case 'steffe':
-      return <details className="block-result"><summary>steffe · {ev.title}</summary><pre>{ev.text}</pre></details>;
+      return <Fold summary={`steffe · ${ev.title}`}><pre>{ev.text}</pre></Fold>;
     case 'orphan_result':
       return <Result result={ev.result} />;
     case 'tool':
@@ -253,11 +278,15 @@ function ToolCall({ ev }: { ev: Extract<FlowEvent, { kind: 'tool' }> }) {
   const state = ev.result === null ? 'pending' : ev.result.isError ? 'error' : 'ok';
   return (
     <div className={`block-tool tool-${state}`}>
-      <button className="link" onClick={() => setOpen(!open)}>
+      <Button
+        variant="link"
+        className="block h-auto max-w-full truncate p-0 text-left text-[length:inherit] font-normal text-foreground hover:no-underline"
+        onClick={() => setOpen(!open)}
+      >
         <span className="tool-state" aria-label={state} />
         <span className="tool-name">{ev.name}</span>
-        <span className="muted"> {summarize(ev.input)}</span>
-      </button>
+        <span className="text-muted-foreground"> {summarize(ev.input)}</span>
+      </Button>
       {open && (
         <>
           <pre>{JSON.stringify(ev.input, null, 2)}</pre>
@@ -270,10 +299,27 @@ function ToolCall({ ev }: { ev: Extract<FlowEvent, { kind: 'tool' }> }) {
 
 function Result({ result }: { result: ToolResult }) {
   return (
-    <details className={`block-result ${result.isError ? 'is-error' : ''}`}>
-      <summary>{result.isError ? 'error' : 'result'} · {firstLine(result.content)}</summary>
+    <Fold summary={`${result.isError ? 'error' : 'result'} · ${firstLine(result.content)}`} error={result.isError}>
       <pre>{result.content}</pre>
-    </details>
+    </Fold>
+  );
+}
+
+/** A folded block (thinking, a tool result, a Steffe notice): its first line, opened on click. */
+function Fold({ summary, error, children }: { summary: string; error?: boolean; children: ReactNode }) {
+  return (
+    <Collapsible className="group/fold mt-1.5 first:mt-0">
+      <CollapsibleTrigger
+        className={cn(
+          'flex max-w-full cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-left font-mono text-xs text-muted-foreground hover:text-foreground',
+          error && 'text-destructive hover:text-destructive',
+        )}
+      >
+        <ChevronRight className="size-3 shrink-0 transition-transform group-data-[state=open]/fold:rotate-90" />
+        <span className="min-w-0 truncate">{summary}</span>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="mt-1.5">{children}</CollapsibleContent>
+    </Collapsible>
   );
 }
 

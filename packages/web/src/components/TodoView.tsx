@@ -1,6 +1,14 @@
 import { useState } from 'react';
 import type { Project, Task, Todo } from '@steffe/shared';
+import { X } from 'lucide-react';
 import { api } from '../lib/api';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { cn } from '@/lib/utils';
+
+/** Row actions show on hover (or keyboard focus) only. */
+const ROW_ACTION = 'invisible shrink-0 group-hover:visible group-focus-within:visible';
 
 interface Props {
   project: Project;
@@ -49,11 +57,15 @@ export function TodoView({ project, todos, reload, onTaskStarted }: Props) {
   const done = todos?.filter((t) => t.done) ?? [];
 
   const row = (t: Todo) => (
-    <li key={t.id} className={`todo-item ${t.done ? 'done' : ''}`}>
-      <input type="checkbox" checked={t.done} onChange={() => void run(() => api.updateTodo(t.id, { done: !t.done }))} />
+    <li key={t.id} className="group flex items-center gap-2 rounded-md px-1.5 py-[5px] hover:bg-secondary">
+      <Checkbox
+        checked={t.done}
+        aria-label={t.done ? 'Mark as not done' : 'Mark as done'}
+        onCheckedChange={() => void run(() => api.updateTodo(t.id, { done: !t.done }))}
+      />
       {editing?.id === t.id ? (
-        <input
-          className="todo-edit"
+        <Input
+          className="h-7 min-w-0 flex-1 px-2"
           autoFocus
           value={editing.text}
           onChange={(e) => setEditing({ id: t.id, text: e.target.value })}
@@ -64,24 +76,33 @@ export function TodoView({ project, todos, reload, onTaskStarted }: Props) {
           }}
         />
       ) : (
-        <span className="todo-text" title="Double-click to edit" onDoubleClick={() => setEditing({ id: t.id, text: t.text })}>
+        <span
+          className={cn('min-w-0 flex-1 cursor-text break-words', t.done && 'text-muted-foreground line-through')}
+          title="Double-click to edit"
+          onDoubleClick={() => setEditing({ id: t.id, text: t.text })}
+        >
           {t.text}
         </span>
       )}
       {!t.done && (
-        <button className="small" title="Start an orchestrator session with this as its request" onClick={() => void start(t)}>
+        <Button variant="outline" size="xs" className={ROW_ACTION}
+          title="Start an orchestrator session with this as its request" onClick={() => void start(t)}>
           Start
-        </button>
+        </Button>
       )}
-      <button className="small" title="Delete" onClick={() => void run(() => api.removeTodo(t.id))}>×</button>
+      <Button variant="ghost" size="icon-xs" className={ROW_ACTION} title="Delete" aria-label="Delete"
+        onClick={() => void run(() => api.removeTodo(t.id))}>
+        <X />
+      </Button>
     </li>
   );
 
   return (
-    <div className="pad todo-view">
+    <div className="pad max-w-[760px]">
       <h2>Todo</h2>
-      <div className="todo-add">
-        <input
+      <div className="my-3 flex gap-2">
+        <Input
+          className="h-8 flex-1"
           autoFocus
           placeholder="Add a todo and press Enter"
           value={draft}
@@ -90,15 +111,15 @@ export function TodoView({ project, todos, reload, onTaskStarted }: Props) {
             if (e.key === 'Enter') add();
           }}
         />
-        <button className="primary" disabled={!draft.trim()} onClick={add}>Add</button>
+        <Button size="sm" disabled={!draft.trim()} onClick={add}>Add</Button>
       </div>
       {!todos && <p className="muted">Loading…</p>}
       {todos && todos.length === 0 && <p className="muted">Nothing to do yet.</p>}
-      <ul className="todo-list">{open.map(row)}</ul>
+      <ul className="m-0 list-none p-0">{open.map(row)}</ul>
       {done.length > 0 && (
         <>
-          <h3 className="muted">Done <span>{done.length}</span></h3>
-          <ul className="todo-list">{done.map(row)}</ul>
+          <h3 className="muted mt-[18px] mb-1.5 text-xs">Done <span>{done.length}</span></h3>
+          <ul className="m-0 list-none p-0">{done.map(row)}</ul>
         </>
       )}
     </div>

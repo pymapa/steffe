@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
-import { mkdir } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { mkdir, readFile } from 'node:fs/promises';
+import { dirname, isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 
 const exec = promisify(execFile);
@@ -90,4 +90,24 @@ export async function mergeBranch(
 export async function commitsAhead(cwd: string, base: string, branch: string): Promise<number> {
   const res = await tryGit(cwd, 'rev-list', '--count', `${base}..${branch}`);
   return res.ok ? Number(res.out) || 0 : 0;
+}
+
+/**
+ * The checkout's HEAD, read from its .git files rather than by running git: cheap enough to poll,
+ * and it runs nothing the repo could have planted (a sandboxed project's git runs in its sandbox).
+ */
+export async function readHead(checkout: string): Promise<{ branch: string | null; detached: string | null }> {
+  try {
+    let gitDir = join(checkout, '.git');
+    // A worktree or submodule has a .git file naming its git directory.
+    const dotGit = await readFile(gitDir, 'utf8').catch(() => null);
+    const pointer = dotGit && /^gitdir:\s*(.+)$/m.exec(dotGit)?.[1].trim();
+    if (pointer) gitDir = isAbsolute(pointer) ? pointer : join(checkout, pointer);
+    const head = (await readFile(join(gitDir, 'HEAD'), 'utf8')).trim();
+    const ref = /^ref:\s*refs\/heads\/(.+)$/.exec(head);
+    if (ref) return { branch: ref[1], detached: null };
+    return { branch: null, detached: /^[0-9a-f]{7,}$/.test(head) ? head.slice(0, 8) : null };
+  } catch {
+    return { branch: null, detached: null };
+  }
 }

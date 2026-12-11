@@ -1,4 +1,5 @@
 import type {
+  CheckoutHead,
   CreateProjectRequest,
   CreateSessionRequest,
   CreateTaskRequest,
@@ -123,6 +124,7 @@ export const api = {
     request<Todo>(`/api/todos/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   removeTodo: (id: string) => request<void>(`/api/todos/${id}`, { method: 'DELETE' }),
   getSkills: (projectId: string) => request<SlashSkill[]>(`/api/projects/${projectId}/skills`),
+  getHead: (projectId: string) => request<CheckoutHead>(`/api/projects/${projectId}/head`),
   getCatalog: (projectId: string) => request<ProjectCatalog>(`/api/projects/${projectId}/catalog`),
   createCatalogEntry: (projectId: string, body: CreateCatalogEntryRequest) =>
     request<CatalogEntry>(`/api/projects/${projectId}/catalog`, { method: 'POST', body: JSON.stringify(body) }),

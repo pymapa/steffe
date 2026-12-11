@@ -1,7 +1,30 @@
 import { useEffect, useState } from 'react';
+import { Check, Copy } from 'lucide-react';
 import type { RetroRecord, Task } from '@steffe/shared';
 import { api } from '../lib/api';
 import { Markdown } from './Markdown';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { cn } from '@/lib/utils';
+
+const OK = 'border-[var(--ok)] text-[var(--ok)]';
+const WARN = 'border-[var(--warn)] text-[var(--warn)]';
+const BAD = 'border-[var(--bad)] text-[var(--bad)]';
+/** Badge colours of a retro's rating and of a finding's kind. */
+const TONE: Record<string, string> = {
+  smooth: OK,
+  bumpy: WARN,
+  rough: BAD,
+  slow: WARN,
+  rework: WARN,
+  waste: WARN,
+  friction: WARN,
+  failure: BAD,
+};
+const PILL = 'font-mono text-[11px] font-normal text-muted-foreground';
 
 const min = (ms: number) => `${Math.round(ms / 60_000)} min`;
 
@@ -68,27 +91,38 @@ export function RetroView({ task, canRun }: { task: Task; canRun: boolean }) {
     api.runRetro(task.id).catch((e) => setError(String(e)));
   };
   const runButton = canRun && retro?.state !== 'running' && (
-    <button className="small" onClick={run} title="A facilitator agent reads the agents' transcripts and records what took long and what failed">
+    <Button variant="outline" size="xs" onClick={run} title="A facilitator agent reads the agents' transcripts and records what took long and what failed">
       {retro ? 'Run again' : 'Run retro'}
-    </button>
+    </Button>
   );
 
   return (
     <div className="pad retro">
-      {error && <div className="error">{error}</div>}
+      {error && (
+        <Alert variant="destructive" className="my-2">
+          <AlertDescription className="font-mono text-xs whitespace-pre-wrap">{error}</AlertDescription>
+        </Alert>
+      )}
       {!retro && <p className="muted">No retro yet. One runs by itself after the orchestrator finishes a round. {runButton}</p>}
       {retro?.state === 'running' && <p className="muted">The facilitator is reading the agents' transcripts…</p>}
-      {retro?.state === 'failed' && <p className="error">The retro failed: {retro.error} {runButton}</p>}
+      {retro?.state === 'failed' && (
+        <Alert variant="destructive" className="my-2">
+          <AlertDescription className="font-mono text-xs whitespace-pre-wrap">
+            <span>The retro failed: {retro.error} {runButton}</span>
+          </AlertDescription>
+        </Alert>
+      )}
       {record && (
         <>
-          <div className="retro-head">
-            <span className={`pill retro-${record.analysis.rating}`}>{record.analysis.rating}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="outline" className={cn(PILL, TONE[record.analysis.rating])}>{record.analysis.rating}</Badge>
             <span className="muted">
               round {record.round} · {new Date(record.createdAt).toLocaleString()} · retro cost ${record.facilitator.costUsd.toFixed(2)}
             </span>
-            <button className="small" onClick={() => copy(record)} title="Copy the whole retro as markdown, to paste into a Claude session">
+            <Button variant="outline" size="xs" onClick={() => copy(record)} title="Copy the whole retro as markdown, to paste into a Claude session">
+              {copied ? <Check /> : <Copy />}
               {copied ? 'Copied' : 'Copy'}
-            </button>
+            </Button>
             {runButton}
           </div>
           <Markdown>{record.analysis.summary}</Markdown>
@@ -96,17 +130,19 @@ export function RetroView({ task, canRun }: { task: Task; canRun: boolean }) {
           <h3>Findings ({record.analysis.findings.length})</h3>
           {record.analysis.findings.length === 0 && <p className="muted">None.</p>}
           {record.analysis.findings.map((f, i) => (
-            <div key={i} className="retro-finding">
-              <div className="retro-finding-head">
-                <span className={`pill retro-kind-${f.kind}`}>{f.kind}</span>
+            <Card key={i} className="mb-2 gap-0 rounded-lg px-2.5 py-2 shadow-none">
+              <div className="flex flex-wrap items-baseline gap-2">
+                <Badge variant="outline" className={cn(PILL, TONE[f.kind])}>{f.kind}</Badge>
                 <strong>{f.title}</strong>
                 <span className="muted">
                   {[f.agent, f.itemId, f.minutes != null ? `~${f.minutes} min` : null].filter(Boolean).join(' · ')}
                 </span>
               </div>
               <Markdown>{f.detail}</Markdown>
-              {f.suggestion && <Markdown className="retro-suggestion">{`**Suggestion:** ${f.suggestion}`}</Markdown>}
-            </div>
+              {f.suggestion && (
+                <Markdown className="border-l-2 border-[var(--accent)] pl-2.5">{`**Suggestion:** ${f.suggestion}`}</Markdown>
+              )}
+            </Card>
           ))}
 
           {record.analysis.wentWell.length > 0 && (
@@ -121,29 +157,33 @@ export function RetroView({ task, canRun }: { task: Task; canRun: boolean }) {
             {min(record.metrics.wallMs)} wall time · {min(record.metrics.activeMs)} agent work · ${record.metrics.costUsd.toFixed(2)} ·{' '}
             {record.metrics.fixRounds} fix rounds · {record.metrics.toolCalls} tool calls, {record.metrics.toolErrors} errors
           </p>
-          <table className="retro-table">
-            <thead>
-              <tr><th>Agent</th><th>Item</th><th>Active</th><th>Cost</th><th>Queued</th><th>Calls</th><th>Errors</th><th>Outcome</th></tr>
-            </thead>
-            <tbody>
+          <Table className="w-auto text-xs [&_td]:py-1 [&_td]:pr-3 [&_td]:pl-0 [&_th]:h-auto [&_th]:py-1 [&_th]:pr-3 [&_th]:pl-0">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                {['Agent', 'Item', 'Active', 'Cost', 'Queued', 'Calls', 'Errors', 'Outcome'].map((h) => (
+                  <TableHead key={h} className="font-normal text-muted-foreground">{h}</TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {record.metrics.agents.map((a) => (
-                <tr key={a.name}>
-                  <td>{a.name}</td>
-                  <td>{a.itemId ?? ''}</td>
-                  <td>{min(a.activeMs)}</td>
-                  <td>${a.costUsd.toFixed(2)}</td>
-                  <td>{a.waitMs != null && a.waitMs > 60_000 ? min(a.waitMs) : ''}</td>
-                  <td>{a.toolCalls}</td>
-                  <td>{a.toolErrors || ''}</td>
-                  <td>{a.outcome ?? ''}</td>
-                </tr>
+                <TableRow key={a.name}>
+                  <TableCell>{a.name}</TableCell>
+                  <TableCell>{a.itemId ?? ''}</TableCell>
+                  <TableCell>{min(a.activeMs)}</TableCell>
+                  <TableCell>${a.costUsd.toFixed(2)}</TableCell>
+                  <TableCell>{a.waitMs != null && a.waitMs > 60_000 ? min(a.waitMs) : ''}</TableCell>
+                  <TableCell>{a.toolCalls}</TableCell>
+                  <TableCell>{a.toolErrors || ''}</TableCell>
+                  <TableCell>{a.outcome ?? ''}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
           {record.metrics.slowest.length > 0 && (
             <>
               <h3>Slowest tool calls</h3>
-              <ul className="retro-slow">
+              <ul className="pl-[18px] text-xs">
                 {record.metrics.slowest.map((s, i) => (
                   <li key={i}><span className="mono">{s.seconds}s</span> {s.agent} · {s.tool}: <span className="mono muted">{s.summary}</span></li>
                 ))}

@@ -1,0 +1,52 @@
+/*
+ * Tailwind for the shadcn components (src/components/ui), without Tailwind's preflight reset:
+ * the rest of the app is styled by styles.css, which sits in the `legacy` layer, above Tailwind's
+ * base and below its components and utilities, so a utility class always wins over it.
+ */
+@layer theme, base, legacy, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "tw-animate-css";
+@import "./styles.css" layer(legacy);
+
+@source "./";
+
+/* The app has only a dark theme: shadcn's dark: variants always apply. */
+@custom-variant dark (&);
+
+/* A tiny reset for shadcn components only, standing in for the preflight left out above. */
+@layer base {
+  [data-slot], [data-slot] *, [data-slot]::before, [data-slot]::after { border: 0 solid var(--border); }
+  button[data-slot] { background: transparent; color: inherit; font: inherit; margin: 0; padding: 0; cursor: pointer; }
+  button[data-slot]:disabled { cursor: default; }
+  [data-slot] svg { display: block; flex-shrink: 0; }
+  :where(input, textarea, select)[data-slot] { font: inherit; color: inherit; margin: 0; }
+}
+
+/* shadcn's tokens, taken from the app's palette in styles.css (--muted and --accent there are other things). */
+@theme inline {
+  --color-background: var(--bg);
+  --color-foreground: var(--fg);
+  --color-card: var(--bg-2);
+  --color-card-foreground: var(--fg);
+  --color-popover: var(--bg-2);
+  --color-popover-foreground: var(--fg);
+  --color-primary: var(--accent);
+  --color-primary-foreground: #0b0e14;
+  --color-secondary: var(--bg-3);
+  --color-secondary-foreground: var(--fg);
+  --color-muted: var(--bg-3);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--bg-3);
+  --color-accent-foreground: var(--fg);
+  --color-destructive: var(--bad);
+  --color-border: var(--border);
+  --color-input: var(--border);
+  --color-ring: var(--accent);
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --font-sans: var(--sans);
+  --font-mono: var(--mono);
+}

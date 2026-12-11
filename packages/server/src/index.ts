@@ -41,7 +41,7 @@ import { createCatalogEntry, loadCatalog, loadSlashSkills, saveCatalogEntry } fr
 import { findFreePort, isFreeEverywhere } from './ports.js';
 import { ProjectSetupManager } from './projectSetup.js';
 import { RetroManager } from './retro.js';
-import { isGitRepo, routeGit } from './git.js';
+import { isGitRepo, readHead, routeGit } from './git.js';
 import { Sandboxes, listFlavors, projectAt } from './isolagent.js';
 import { RunManager } from './run.js';
 
@@ -298,6 +298,12 @@ app.get('/api/projects/:id/prs', async (c) => {
   // A task is named after its pull request, and follows when the PR is retitled.
   tasks.followPrs(listing.prs);
   return c.json(listing);
+});
+
+app.get('/api/projects/:id/head', async (c) => {
+  const project = projects.get(c.req.param('id'));
+  if (!project) return c.json({ error: 'not found' }, 404);
+  return c.json(await readHead(project.path));
 });
 
 app.get('/api/projects/:id/todos', (c) => {

@@ -13,6 +13,14 @@ export type SessionStatus =
 export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'bypassPermissions';
 
 /** An opened repository / folder. Sessions are always created inside a project. */
+/** What the project's main checkout has checked out (GET /api/projects/:id/head). */
+export interface CheckoutHead {
+  /** The branch, or null when HEAD is detached (or the folder is not a git repo). */
+  branch: string | null;
+  /** The commit when HEAD is detached, abbreviated. */
+  detached: string | null;
+}
+
 export interface Project {
   id: string;
   name: string;
