@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Attachment, PermissionRequest, SessionSummary, TranscriptEntry } from '@steffe/shared';
 import { api } from '../lib/api';
 import { useModels } from '../lib/useModels';
@@ -15,9 +15,11 @@ interface Props {
   onSend?: (text: string, attachments: Attachment[]) => Promise<unknown>;
   /** Overrides whether the composer is enabled (default: the session is idle or running). */
   canSend?: boolean;
+  /** Where the composer's unsent text is kept (default: per session). */
+  draftKey?: string;
 }
 
-export function SessionView({ session, transcript, permissions, compact, onSend, canSend }: Props) {
+export function SessionView({ session, transcript, permissions, compact, onSend, canSend, draftKey }: Props) {
   const sendable = canSend ?? (session.status === 'idle' || session.status === 'running');
   // Free sessions (no role) can switch model between turns; task agents run on their role's model.
   const free = !compact && !session.role;
@@ -73,6 +75,7 @@ export function SessionView({ session, transcript, permissions, compact, onSend,
         onSend={onSend ?? ((text, attachments) => api.sendMessage(session.id, text, attachments))}
         disabledReason={sendable ? null : `Session is ${session.status}`}
         steffeSkills={session.taskId != null}
+        draftKey={draftKey ?? `session:${session.id}`}
       />
     </div>
   );
@@ -168,14 +171,47 @@ async function loadFile(file: File): Promise<Attachment> {
   return { mediaType: inline ? 'text/plain' : 'application/octet-stream', data, name };
 }
 
-export function Composer({ onSend, disabledReason, autoFocus, steffeSkills }: {
+function readDraft(key: string | undefined): string {
+  if (!key) return '';
+  try {
+    return sessionStorage.getItem(key) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function writeDraft(key: string | undefined, text: string): void {
+  if (!key) return;
+  try {
+    if (text) sessionStorage.setItem(key, text);
+    else sessionStorage.removeItem(key);
+  } catch {
+    // Storage unavailable: the draft just isn't kept.
+  }
+}
+
+/** The composer's text, kept in sessionStorage under `draftKey` so leaving the view doesn't lose it. */
+function useDraft(draftKey: string | undefined) {
+  const key = draftKey && `steffe.draft.${draftKey}`;
+  const [state, setState] = useState(() => ({ key, text: readDraft(key) }));
+  const text = state.key === key ? state.text : readDraft(key);
+  const set = useCallback((t: string) => {
+    setState({ key, text: t });
+    writeDraft(key, t);
+  }, [key]);
+  return [text, set] as const;
+}
+
+export function Composer({ onSend, disabledReason, autoFocus, steffeSkills, draftKey }: {
   onSend: (text: string, attachments: Attachment[]) => Promise<unknown>;
   disabledReason: string | null;
   autoFocus?: boolean;
   /** The session has Steffe's plugin skills (task agents): list them in the `/` menu too. */
   steffeSkills?: boolean;
+  /** Where the unsent text is kept across view changes (sessionStorage); none = not kept. */
+  draftKey?: string;
 }) {
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useDraft(draftKey);
   const input = useRef<HTMLTextAreaElement>(null);
   const menu = useSlashMenu(draft, !!steffeSkills);
   const pick = (command: string) => {

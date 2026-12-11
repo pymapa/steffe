@@ -112,6 +112,7 @@ export function NewSession({ project, onCreated }: Props) {
       <Composer
         autoFocus
         disabledReason={null}
+        draftKey={`new-session:${project.id}`}
         onSend={async (prompt, attachments) => {
           setBusy(true);
           try {

@@ -320,12 +320,15 @@ export function TaskView({ task, sessions, transcripts, permissions, ensureTrans
               transcript={transcripts[session.id] ?? []}
               permissions={permissions.filter((p) => p.sessionId === session.id)}
               compact
-              {...(agent.role === 'orchestrator' ? { onSend: orchSend, canSend: !orchDisabled } : {})}
+              {...(agent.role === 'orchestrator'
+                ? { onSend: orchSend, canSend: !orchDisabled, draftKey: `task:${task.id}:orchestrator` }
+                : {})}
             />
           ) : (
             agent ? (
               <StoredAgent task={task} agent={agent}
-                composer={agent.role === 'orchestrator' && <Composer onSend={orchSend} disabledReason={orchDisabled} steffeSkills />} />
+                composer={agent.role === 'orchestrator' && <Composer onSend={orchSend} disabledReason={orchDisabled} steffeSkills
+                  draftKey={`task:${task.id}:orchestrator`} />} />
             ) : <div className="muted pad">No agents yet.</div>
           )}
         </section>

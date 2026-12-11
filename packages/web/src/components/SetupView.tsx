@@ -162,7 +162,7 @@ export function SetupView({ project, catalog, session, transcripts, permissions,
                   ? 'The setup agent is not running. Write to it to change the setup, ask about it, or have it write a skill, an agent or a CLAUDE.md note it suggested: it picks up where you left off.'
                   : 'Write to the setup agent to tell it what you want from the setup, or use Analyze project for a full proposal.'}
               </div>
-              <Composer onSend={send} disabledReason={null} />
+              <Composer onSend={send} disabledReason={null} draftKey={`setup:${project.id}`} />
             </div>
           </section>
         </div>
