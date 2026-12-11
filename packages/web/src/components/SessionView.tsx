@@ -244,11 +244,15 @@ export function Composer({ onSend, disabledReason, autoFocus, steffeSkills, draf
     if ((!text && !images.length) || !enabled) return;
     setError(null);
     setSending(true);
+    // Clear the stored draft before sending: sending can remount this view (a restarted
+    // orchestrator is a new session), and the new composer would read the old text back.
+    const sent = draft;
+    setDraft('');
     try {
       await onSend(text, images);
-      setDraft('');
       setImages([]);
     } catch (e) {
+      setDraft(sent);
       setError(String(e));
     } finally {
       setSending(false);
