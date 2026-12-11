@@ -51,7 +51,7 @@ export function DirectoryPicker({ initialPath, recent, onSelect, onCancel }: Pro
             if (e.key === 'Escape') onCancel();
           }}
         />
-        <label className="inline">
+        <label className="inline-row">
           <input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} /> hidden
         </label>
       </div>
