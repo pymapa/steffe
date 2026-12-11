@@ -11,12 +11,16 @@
 
 @source "./";
 
+/* The app has only a dark theme: shadcn's dark: variants always apply. */
+@custom-variant dark (&);
+
 /* A tiny reset for shadcn components only, standing in for the preflight left out above. */
 @layer base {
   [data-slot], [data-slot] *, [data-slot]::before, [data-slot]::after { border: 0 solid var(--border); }
   button[data-slot] { background: transparent; color: inherit; font: inherit; margin: 0; padding: 0; cursor: pointer; }
   button[data-slot]:disabled { cursor: default; }
   [data-slot] svg { display: block; flex-shrink: 0; }
+  :where(input, textarea, select)[data-slot] { font: inherit; color: inherit; margin: 0; }
 }
 
 /* shadcn's tokens, taken from the app's palette in styles.css (--muted and --accent there are other things). */
