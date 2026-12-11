@@ -28,6 +28,7 @@ export function NewChat({ project, onCreated }: Props) {
       <Composer
         autoFocus
         disabledReason={null}
+        steffeSkills
         draftKey={`new-chat:${project.id}`}
         onSend={async (prompt, attachments) => {
           setBusy(true);
