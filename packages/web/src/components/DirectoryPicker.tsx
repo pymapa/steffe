@@ -1,6 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { DirectoryListing } from '@steffe/shared';
 import { api } from '../lib/api';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 
 interface Props {
   initialPath: string;
@@ -16,6 +22,7 @@ export function DirectoryPicker({ initialPath, recent, onSelect, onCancel }: Pro
   const [hidden, setHidden] = useState(false);
   const [filter, setFilter] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const hiddenId = useId();
 
   useEffect(() => {
     let cancelled = false;
@@ -31,18 +38,19 @@ export function DirectoryPicker({ initialPath, recent, onSelect, onCancel }: Pro
   const dirs = listing?.dirs.filter((d) => d.name.toLowerCase().includes(filter.toLowerCase())) ?? [];
 
   return (
-    <div className="dir-picker">
-      <div className="dir-crumbs">
+    <div className="flex flex-col gap-2.5 rounded-lg border bg-card p-3">
+      <div className="flex flex-wrap gap-1 font-mono text-xs">
         {crumbs.map((c, i) => (
-          <span key={c.path}>
-            {i > 0 && <span className="muted">/</span>}
-            <button type="button" className="link" onClick={() => setPath(c.path)}>{c.name}</button>
+          <span key={c.path} className="flex items-center gap-1">
+            {i > 0 && <span className="text-muted-foreground">/</span>}
+            <Button type="button" variant="link" className="h-auto p-0 font-mono text-xs" onClick={() => setPath(c.path)}>{c.name}</Button>
           </span>
         ))}
       </div>
-      <div className="dir-toolbar">
-        <input
+      <div className="flex items-center gap-2.5">
+        <Input
           autoFocus
+          className="h-8 flex-1"
           placeholder="Filter folders…"
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
@@ -51,41 +59,51 @@ export function DirectoryPicker({ initialPath, recent, onSelect, onCancel }: Pro
             if (e.key === 'Escape') onCancel();
           }}
         />
-        <label className="inline-row">
-          <input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} /> hidden
-        </label>
+        <div className="flex items-center gap-1.5">
+          <Checkbox id={hiddenId} checked={hidden} onCheckedChange={(v) => setHidden(v === true)} />
+          <Label htmlFor={hiddenId} className="text-xs font-normal">hidden</Label>
+        </div>
       </div>
-      {error && <div className="error">{error}</div>}
-      <ul className="dir-list">
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription className="font-mono text-xs whitespace-pre-wrap">{error}</AlertDescription>
+        </Alert>
+      )}
+      <ul className="m-0 flex max-h-[260px] list-none flex-col overflow-y-auto p-0">
         {listing?.parent && (
-          <li><button type="button" className="link" onClick={() => setPath(listing.parent!)}>..</button></li>
+          <li className="flex items-center gap-2 rounded px-1.5 py-1 hover:bg-accent">
+            <Button type="button" variant="link" className="h-auto flex-1 justify-start p-0 font-mono text-[13px] font-normal text-foreground hover:text-primary hover:no-underline" onClick={() => setPath(listing.parent!)}>..</Button>
+          </li>
         )}
         {dirs.map((d) => (
-          <li key={d.path}>
-            <button type="button" className="link" onClick={() => setPath(d.path)}>
-              {d.name}{d.isGitRepo && <span className="badge git">git</span>}
-            </button>
+          <li key={d.path} className="flex items-center gap-2 rounded px-1.5 py-1 hover:bg-accent">
+            <Button type="button" variant="link" className="h-auto flex-1 justify-start p-0 font-mono text-[13px] font-normal text-foreground hover:text-primary hover:no-underline" onClick={() => setPath(d.path)}>
+              {d.name}
+              {d.isGitRepo && (
+                <Badge variant="outline" className="ml-1 px-1.5 py-0 text-[10px] text-[var(--ok)] border-[var(--ok)]/40">git</Badge>
+              )}
+            </Button>
             {d.isGitRepo && (
-              <button type="button" className="small" onClick={() => onSelect(d.path)}>use</button>
+              <Button type="button" variant="outline" size="xs" onClick={() => onSelect(d.path)}>use</Button>
             )}
           </li>
         ))}
-        {listing && dirs.length === 0 && <li className="muted">No subfolders</li>}
+        {listing && dirs.length === 0 && <li className="px-1.5 py-1 text-muted-foreground">No subfolders</li>}
       </ul>
       {recent.length > 0 && (
-        <div className="dir-recent">
-          <div className="muted">Recent</div>
+        <div className="flex flex-col items-start gap-0.5 border-t pt-2 text-xs">
+          <div className="text-muted-foreground">Recent</div>
           {recent.map((r) => (
-            <button key={r} type="button" className="link mono" onClick={() => onSelect(r)}>{r}</button>
+            <Button key={r} type="button" variant="link" className="h-auto p-0 font-mono text-xs font-normal text-foreground hover:text-primary hover:no-underline" onClick={() => onSelect(r)}>{r}</Button>
           ))}
         </div>
       )}
-      <div className="actions">
-        <span className="mono muted grow">{listing?.path ?? path}</span>
-        <button type="button" onClick={onCancel}>Cancel</button>
-        <button type="button" className="primary" disabled={!listing} onClick={() => listing && onSelect(listing.path)}>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <span className="min-w-0 flex-1 overflow-hidden font-mono text-xs text-ellipsis whitespace-nowrap text-muted-foreground [direction:rtl] text-left">{listing?.path ?? path}</span>
+        <Button type="button" variant="outline" size="sm" onClick={onCancel}>Cancel</Button>
+        <Button type="button" size="sm" disabled={!listing} onClick={() => listing && onSelect(listing.path)}>
           Use this folder
-        </button>
+        </Button>
       </div>
     </div>
   );

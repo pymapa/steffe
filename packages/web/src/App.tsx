@@ -22,6 +22,8 @@ import { PullRequestView } from './components/PullRequestView';
 import { PrColumn } from './components/PrColumn';
 import { DirectoryPicker } from './components/DirectoryPicker';
 import { useResizable } from './lib/useResizable';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 const ACTIVE_KEY = 'steffe.activeProject';
 
@@ -111,7 +113,7 @@ export function App() {
     main = (
       <div className="empty">
         <p>Open a project to get started.</p>
-        <button className="primary" onClick={() => setOpening(true)}>Open project…</button>
+        <Button size="sm" onClick={() => setOpening(true)}>Open project…</Button>
       </div>
     );
   } else if (task) {
@@ -242,20 +244,22 @@ export function App() {
           reload={reloadCatalog}
         />
       )}
-      {opening && (
-        <div className="modal-backdrop" onClick={() => setOpening(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h2>Open project</h2>
-            <p className="muted">Pick a repository or folder. Tasks and sessions run in it.</p>
+      <Dialog open={opening} onOpenChange={setOpening}>
+        <DialogContent className="top-[10vh] w-[min(640px,92vw)] max-w-none translate-y-0 gap-2.5 bg-card p-[18px] sm:max-w-none">
+          <DialogHeader>
+            <DialogTitle>Open project</DialogTitle>
+            <DialogDescription>Pick a repository or folder. Tasks and sessions run in it.</DialogDescription>
+          </DialogHeader>
+          {opening && (
             <DirectoryPicker
               initialPath={project?.path ?? browseRoot}
               recent={recentPaths}
               onSelect={(p) => { void openProject(p); }}
               onCancel={() => setOpening(false)}
             />
-          </div>
-        </div>
-      )}
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

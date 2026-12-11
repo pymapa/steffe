@@ -4,6 +4,23 @@ import { api } from '../lib/api';
 import { useModels } from '../lib/useModels';
 import { useProjectSkills } from '../lib/useSkills';
 import { Transcript } from './Transcript';
+import { Paperclip, X } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+
+/** Badge colours of a session's status. */
+const STATUS_BADGE: Record<string, string> = {
+  running: 'text-[var(--accent)] border-[var(--accent)]',
+  idle: 'text-[var(--ok)] border-[var(--ok)]',
+  error: 'text-destructive border-destructive',
+  starting: 'text-[var(--warn)] border-[var(--warn)]',
+};
+const PILL = 'font-mono text-[11px] font-normal text-muted-foreground';
 
 interface Props {
   session: SessionSummary;
@@ -44,17 +61,21 @@ export function SessionView({ session, transcript, permissions, compact, onSend,
               onChange={(model) => api.setModel(session.id, model).catch((e) => alert(String(e)))}
             />
           )}
-          <span className={`pill status-${session.status}`}>{session.status}</span>
-          <span className="pill">${session.totalCostUsd.toFixed(3)} · {session.numTurns} turns</span>
+          <Badge variant="outline" className={cn(PILL, STATUS_BADGE[session.status])}>{session.status}</Badge>
+          <Badge variant="outline" className={PILL}>${session.totalCostUsd.toFixed(3)} · {session.numTurns} turns</Badge>
           {session.status === 'running' && (
-            <button onClick={() => api.interrupt(session.id)}>Interrupt</button>
+            <Button variant="outline" size="sm" onClick={() => api.interrupt(session.id)}>Interrupt</Button>
           )}
           {!compact && (session.status === 'idle' || session.status === 'running' || session.status === 'starting') && (
-            <button className="danger" onClick={() => api.close(session.id)}>Close</button>
+            <Button variant="outline" size="sm" className="text-destructive" onClick={() => api.close(session.id)}>Close</Button>
           )}
         </div>
       </header>
-      {session.lastError && <div className="error">{session.lastError}</div>}
+      {session.lastError && (
+        <Alert variant="destructive" className="my-2 py-2">
+          <AlertDescription className="font-mono text-xs whitespace-pre-wrap">{session.lastError}</AlertDescription>
+        </Alert>
+      )}
       <Transcript
         entries={transcript}
         resetKey={session.id}
@@ -65,8 +86,8 @@ export function SessionView({ session, transcript, permissions, compact, onSend,
               <pre>{JSON.stringify(p.input, null, 2)}</pre>
             </div>
             <div className="actions">
-              <button className="primary" onClick={() => api.resolvePermission(p.id, true)}>Allow</button>
-              <button className="danger" onClick={() => api.resolvePermission(p.id, false)}>Deny</button>
+              <Button size="sm" onClick={() => api.resolvePermission(p.id, true)}>Allow</Button>
+              <Button variant="outline" size="sm" className="text-destructive" onClick={() => api.resolvePermission(p.id, false)}>Deny</Button>
             </div>
           </div>
         ))}
@@ -82,26 +103,33 @@ export function SessionView({ session, transcript, permissions, compact, onSend,
 }
 
 /** The model of a free session. `value` may be a full model id (reported by Claude Code) outside the list. */
-export function ModelSelect({ value, onChange, disabled }: {
+export function ModelSelect({ value, onChange, disabled, className }: {
   value: string | null;
   onChange: (model: string | null) => void;
   disabled?: boolean;
+  /** Classes of the trigger, e.g. `w-full` in a form. */
+  className?: string;
 }) {
   const models = useModels();
   const extra = value && !models.includes(value) ? [value] : [];
   return (
-    <select
-      className="model-select"
-      title="Model"
-      value={value ?? ''}
+    <Select
+      value={value ?? DEFAULT_MODEL}
       disabled={disabled}
-      onChange={(e) => onChange(e.target.value || null)}
+      onValueChange={(v) => onChange(v === DEFAULT_MODEL ? null : v)}
     >
-      <option value="">default model</option>
-      {[...extra, ...models].map((m) => <option key={m} value={m}>{m}</option>)}
-    </select>
+      <SelectTrigger size="sm" title="Model" className={cn('font-mono text-xs', className)}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={DEFAULT_MODEL} className="font-mono text-xs">default model</SelectItem>
+        {[...extra, ...models].map((m) => <SelectItem key={m} value={m} className="font-mono text-xs">{m}</SelectItem>)}
+      </SelectContent>
+    </Select>
   );
 }
+/** Radix Select items can't have an empty value: this stands for "no model chosen". */
+const DEFAULT_MODEL = '__default__';
 
 /** Larger images are scaled down before sending; Claude downsizes beyond this anyway. */
 const MAX_EDGE = 2000;
@@ -280,7 +308,11 @@ export function Composer({ onSend, disabledReason, autoFocus, steffeSkills, draf
         void attach([...e.dataTransfer.files]);
       }}
     >
-      {error && <div className="error">{error}</div>}
+      {error && (
+        <Alert variant="destructive" className="py-2">
+          <AlertDescription className="font-mono text-xs whitespace-pre-wrap">{error}</AlertDescription>
+        </Alert>
+      )}
       <div className="composer-input">
         {images.length > 0 && (
           <div className="composer-attachments">
@@ -289,7 +321,17 @@ export function Composer({ onSend, disabledReason, autoFocus, steffeSkills, draf
                 {img.mediaType.startsWith('image/')
                   ? <img src={`data:${img.mediaType};base64,${img.data}`} alt={img.name} />
                   : <div className="composer-file">📎 {img.name}</div>}
-                <button type="button" title="Remove" onClick={() => setImages((prev) => prev.filter((_, j) => j !== i))}>×</button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="icon-xs"
+                  title="Remove"
+                  aria-label="Remove"
+                  className="absolute top-0.5 right-0.5 size-5 rounded-full p-0"
+                  onClick={() => setImages((prev) => prev.filter((_, j) => j !== i))}
+                >
+                  <X />
+                </Button>
               </div>
             ))}
           </div>
@@ -310,12 +352,22 @@ export function Composer({ onSend, disabledReason, autoFocus, steffeSkills, draf
               >
                 <span className="mono">/{o.command}</span>
                 <span className="slash-desc">{o.description}</span>
-                <span className={`pill slash-source source-${o.source}`}>{menu.label(o.source)}</span>
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    'flex-none font-mono text-[11px] font-normal text-muted-foreground',
+                    o.source === 'steffe' && 'text-[var(--accent)] border-[var(--accent)]',
+                    o.source === 'project' && 'text-[var(--ok)] border-[var(--ok)]',
+                  )}
+                >
+                  {menu.label(o.source)}
+                </Badge>
               </li>
             ))}
           </ul>
         )}
-        <textarea
+        <Textarea
+          className="min-h-0 resize-y field-sizing-fixed"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onPaste={(e) => {
@@ -355,18 +407,29 @@ export function Composer({ onSend, disabledReason, autoFocus, steffeSkills, draf
           autoFocus={autoFocus}
         />
       </div>
-      <input
+      <Input
         ref={picker}
         type="file"
         multiple
         hidden
+        className="hidden"
         onChange={(e) => {
           void attach([...(e.target.files ?? [])]);
           e.target.value = '';
         }}
       />
-      <button type="button" title="Attach files" disabled={!!disabledReason} onClick={() => picker.current?.click()}>📎</button>
-      <button className="primary" onClick={send} disabled={!enabled || (!draft.trim() && !images.length)}>Send</button>
+      <Button
+        type="button"
+        variant="outline"
+        size="icon-sm"
+        title="Attach files"
+        aria-label="Attach files"
+        disabled={!!disabledReason}
+        onClick={() => picker.current?.click()}
+      >
+        <Paperclip />
+      </Button>
+      <Button size="sm" onClick={send} disabled={!enabled || (!draft.trim() && !images.length)}>Send</Button>
     </footer>
   );
 }

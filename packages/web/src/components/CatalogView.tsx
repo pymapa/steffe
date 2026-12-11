@@ -3,6 +3,12 @@ import type { CatalogEntry, CatalogSource, Project } from '@steffe/shared';
 import { api } from '../lib/api';
 import { Markdown } from './Markdown';
 import { useResizable } from '../lib/useResizable';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Textarea } from '@/components/ui/textarea';
 
 interface Props {
   project: Project;
@@ -89,8 +95,8 @@ export function CatalogView({ project, entry, startEditing, onSaved }: Props) {
   const shownFm = fm.filter(([k]) => k !== 'name' && k !== 'description');
 
   const source = (
-    <textarea
-      className="md-source mono"
+    <Textarea
+      className="h-full min-h-0 resize-none font-mono text-xs leading-[1.55] whitespace-pre-wrap [field-sizing:fixed] [tab-size:2] md:text-xs"
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onKeyDown={(e) => {
@@ -104,13 +110,16 @@ export function CatalogView({ project, entry, startEditing, onSaved }: Props) {
   const preview = (
     <div className="md-preview">
       {shownFm.length > 0 && (
-        <table className="fm-table">
-          <tbody>
+        <Table className="w-auto font-mono text-xs">
+          <TableBody>
             {shownFm.map(([k, v]) => (
-              <tr key={k}><td className="mono muted">{k}</td><td className="mono">{v || <span className="muted">—</span>}</td></tr>
+              <TableRow key={k} className="border-0 hover:bg-transparent">
+                <TableCell className="py-0.5 pr-3.5 pl-0 align-top text-muted-foreground">{k}</TableCell>
+                <TableCell className="py-0.5 pr-3.5 pl-0 align-top whitespace-normal">{v || <span className="text-muted-foreground">—</span>}</TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       )}
       {body.trim() ? <Markdown>{body}</Markdown> : <div className="muted">Empty.</div>}
     </div>
@@ -125,21 +134,34 @@ export function CatalogView({ project, entry, startEditing, onSaved }: Props) {
           <div className="meta mono">{entry.path}</div>
         </div>
         <div className="actions">
-          <span className="pill">{entry.kind}</span>
-          <span className={`pill source-${entry.source}`}>{entry.source === 'project' ? `project · ${project.name}` : 'steffe · shared'}</span>
-          <div className="segmented" role="group" aria-label="View">
-            {(['source', 'split', 'preview'] as const).map((m) => (
-              <button key={m} className={mode === m ? 'active' : ''} onClick={() => setMode(m)}
-                title={m === 'split' ? 'Source with the rendered preview next to it' : undefined}>
-                {m === 'source' ? 'Source' : m === 'split' ? 'Split' : 'Preview'}
-              </button>
-            ))}
-          </div>
-          {dirty && <button onClick={() => { setDraft(entry.raw); setError(null); }} disabled={busy}>Revert</button>}
-          <button className="primary" onClick={() => void save()} disabled={busy || !dirty} title="⌘S">Save</button>
+          <Badge variant="outline" className="font-mono text-muted-foreground">{entry.kind}</Badge>
+          <Badge
+            variant="outline"
+            className={entry.source === 'project'
+              ? 'font-mono text-[var(--ok)] border-[var(--ok)]'
+              : 'font-mono text-primary border-primary'}
+          >
+            {entry.source === 'project' ? `project · ${project.name}` : 'steffe · shared'}
+          </Badge>
+          <Tabs value={mode} onValueChange={(v) => setMode(v as ViewMode)}>
+            <TabsList aria-label="View" className="h-8!">
+              {(['source', 'split', 'preview'] as const).map((m) => (
+                <TabsTrigger key={m} value={m} className="px-2.5 text-xs"
+                  title={m === 'split' ? 'Source with the rendered preview next to it' : undefined}>
+                  {m === 'source' ? 'Source' : m === 'split' ? 'Split' : 'Preview'}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+          {dirty && <Button variant="outline" size="sm" onClick={() => { setDraft(entry.raw); setError(null); }} disabled={busy}>Revert</Button>}
+          <Button size="sm" onClick={() => void save()} disabled={busy || !dirty} title="⌘S">Save</Button>
         </div>
       </header>
-      {error && <div className="error banner">{error}</div>}
+      {error && (
+        <Alert variant="destructive" className="mx-5 my-2 w-auto">
+          <AlertDescription className="font-mono text-xs whitespace-pre-wrap">{error}</AlertDescription>
+        </Alert>
+      )}
       <div className="md-note muted small-text">{NOTES[entry.kind][entry.source]}</div>
       <div className={`md-panes md-${mode}`} style={{ '--md-source': splitW.value } as React.CSSProperties}>
         {mode === 'split' && <div className="resize-handle at-md" {...splitW.handleProps} />}

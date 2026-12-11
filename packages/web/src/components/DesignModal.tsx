@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Task, TaskQuestion } from '@steffe/shared';
+import { ArrowUpRight, X } from 'lucide-react';
 import { api } from '../lib/api';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { cn } from '@/lib/utils';
 import { ImageLightbox } from './ImageLightbox';
 import { Markdown } from './Markdown';
 
@@ -47,12 +55,6 @@ export function DesignModal({ task, design, open, onClose }: Props) {
   useEffect(() => {
     if (!open) setLightbox(null);
   }, [open]);
-  useEffect(() => {
-    if (!open || lightbox !== null) return; // the lightbox takes Esc while it is up
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, lightbox, onClose]);
 
   if (!open) return null;
 
@@ -83,20 +85,26 @@ export function DesignModal({ task, design, open, onClose }: Props) {
   };
   const sendTweaks = () => send(choices ? `${choices}\n\n${answer}` : answer);
 
+  // Esc and a click outside close it; while the lightbox is up, they close the lightbox only.
   return (
-    <div className="modal-backdrop design-backdrop" onClick={onClose}>
-      <div className="modal design-modal" onClick={(e) => e.stopPropagation()}>
-        <header>
-          <h2>{pending ? 'Design to review' : 'Design'}</h2>
-          <span className="muted">
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent
+        showCloseButton={false}
+        className="top-[3vh] flex h-[94vh] w-[min(1700px,96vw)] max-w-none translate-y-0 flex-col gap-0 overflow-hidden bg-card p-0 sm:max-w-none"
+      >
+        <header className="flex items-center gap-3 border-b px-[18px] py-3">
+          <DialogTitle className="text-base">{pending ? 'Design to review' : 'Design'}</DialogTitle>
+          <DialogDescription className="min-w-0 flex-1 truncate">
             {task.title} · {pending ? 'waiting for your answer' : `shown ${new Date(design.askedAt).toLocaleString()}`}
-          </span>
+          </DialogDescription>
           {design.links?.map((l) => (
-            <a key={l.url} className="button-link" href={l.url} target="_blank" rel="noreferrer" title={l.url}>
-              {l.label} ↗
-            </a>
+            <Button key={l.url} asChild variant="outline" size="sm" className="border-[var(--ok)] font-semibold text-[var(--ok)] no-underline hover:text-[var(--ok)]">
+              <a href={l.url} target="_blank" rel="noreferrer" title={l.url}>
+                {l.label} <ArrowUpRight />
+              </a>
+            </Button>
           ))}
-          <button onClick={onClose} title="Close (Esc)">✕</button>
+          <Button variant="outline" size="icon-sm" onClick={onClose} title="Close (Esc)" aria-label="Close"><X /></Button>
         </header>
         <div className="design-body">
           <Markdown>{design.text}</Markdown>
@@ -129,29 +137,32 @@ export function DesignModal({ task, design, open, onClose }: Props) {
             </section>
           )}
         </div>
-        {error && <div className="error">{error}</div>}
+        {error && (
+          <Alert variant="destructive" className="mx-[18px] mb-2 w-auto">
+            <AlertDescription className="font-mono text-xs whitespace-pre-wrap">{error}</AlertDescription>
+          </Alert>
+        )}
         {pending && (
-          <div className="input-row">
-            <textarea value={answer} onChange={(e) => setAnswer(e.target.value)} rows={2}
+          <div className="flex items-end gap-2 border-t px-[18px] py-3">
+            <Textarea value={answer} onChange={(e) => setAnswer(e.target.value)} rows={2}
+              className="min-h-0 flex-1"
               placeholder="Tweaks you want, or approve as is…"
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && answer.trim()) void sendTweaks();
               }} />
-            <button className="primary" disabled={busy || !answer.trim()} onClick={() => void sendTweaks()}>Request tweaks</button>
-            <button className="primary" disabled={busy || !!answer.trim()}
+            <Button size="sm" disabled={busy || !answer.trim()} onClick={() => void sendTweaks()}>Request tweaks</Button>
+            <Button size="sm" disabled={busy || !!answer.trim()}
               title={picked.length < pickSections.length ? 'Approve; where you picked nothing, the recommendation is used' : 'Approve the design'}
               onClick={() => void send(choices ? `I approve the design.\n\n${choices}` : 'I approve this design as shown.')}>
               {pickSections.length ? `Approve (${picked.length}/${pickSections.length} picked)` : 'Approve design'}
-            </button>
+            </Button>
           </div>
         )}
-      </div>
-      {lightbox !== null && (
-        <div onClick={(e) => e.stopPropagation()}>
+        {lightbox !== null && (
           <ImageLightbox images={images} index={lightbox} onIndex={setLightbox} onClose={() => setLightbox(null)} />
-        </div>
-      )}
-    </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -167,16 +178,16 @@ function DesignImage({ image, picked, onOpen, onPick }: {
 }) {
   const caption = <span className={image.caption ? undefined : 'muted'} title={image.name}>{image.caption || image.name}</span>;
   return (
-    <span className={`design-image${picked ? ' chosen' : ''}`}>
-      <button className="image-thumb" title={`${image.name} (click to enlarge)`} onClick={onOpen}>
+    <span className={cn('design-image', picked && 'chosen')}>
+      <Button variant="ghost" className="h-auto cursor-zoom-in p-0 hover:bg-transparent [&:hover_img]:border-primary" title={`${image.name} (click to enlarge)`} onClick={onOpen}>
         <img src={image.src} alt={image.caption || image.name} />
-      </button>
+      </Button>
       {onPick ? (
-        <label className="design-image-caption pick">
-          {/* onClick, not onChange: clicking the picked one again clears it. */}
-          <input type="radio" checked={!!picked} onClick={onPick} onChange={() => {}} />
+        <Label className="design-image-caption cursor-pointer py-1 text-sm font-normal">
+          {/* Clicking the picked one again clears it. */}
+          <Checkbox className="rounded-full" checked={!!picked} onCheckedChange={() => onPick()} />
           {caption}
-        </label>
+        </Label>
       ) : (
         <span className="design-image-caption">{caption}</span>
       )}

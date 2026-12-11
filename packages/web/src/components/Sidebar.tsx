@@ -5,6 +5,9 @@ import { Button } from '@/components/ui/button';
 import { STATUS_LABEL, taskStatus } from '../lib/taskStatus';
 import { setupSession } from './SetupView';
 
+/** The "needs you" mark on a row. */
+const WARN_BADGE = 'rounded-full bg-[var(--warn)] px-1.5 py-0 text-[11px] font-bold text-black';
+
 export type Selection =
   | { kind: 'new-task' }
   | { kind: 'new-session' }
@@ -54,7 +57,7 @@ export function Sidebar(p: Props) {
     >
       <span className={`status ${opts.dot ?? ''}`} />
       <span className="title">{title}</span>
-      {opts.warn && <span className="badge warn">!</span>}
+      {opts.warn && <Badge className={WARN_BADGE}>!</Badge>}
       <span className="compact-meta">{meta}</span>
     </li>
   );
@@ -136,7 +139,7 @@ export function Sidebar(p: Props) {
               >
                 <span className={`status ${asking ? 'task-status-waiting' : `status-${s.status}`}`} />
                 <span className="title">{s.title}</span>
-                {asking && <span className="badge warn">!</span>}
+                {asking && <Badge className={WARN_BADGE}>!</Badge>}
                 <span className="compact-meta">${s.totalCostUsd.toFixed(2)}</span>
               </li>
             );

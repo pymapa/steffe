@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import type { PermissionMode, Project, SessionSummary, StoredSession } from '@steffe/shared';
 import { api } from '../lib/api';
 import { Composer, ModelSelect } from './SessionView';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 interface Props {
   project: Project;
@@ -79,19 +82,28 @@ export function NewSession({ project, onCreated }: Props) {
         </div>
       </header>
       <div className="transcript-scroll">
-        <div className="new-session-options">
-          <label>
-            Model
-            <ModelSelect value={model} onChange={(m) => { setModel(m); remember(MODEL_KEY, m); }} />
-          </label>
-          <label>
-            Permissions
-            <select value={mode} onChange={(e) => { setMode(e.target.value as PermissionMode); remember(MODE_KEY, e.target.value); }}>
-              {MODES.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-            </select>
-          </label>
+        <div className="mb-3 flex flex-wrap gap-4">
+          <div className="grid min-w-[220px] gap-1.5">
+            <Label className="text-xs font-normal text-muted-foreground">Model</Label>
+            <ModelSelect className="w-full" value={model} onChange={(m) => { setModel(m); remember(MODEL_KEY, m); }} />
+          </div>
+          <div className="grid min-w-[220px] gap-1.5">
+            <Label htmlFor="new-session-mode" className="text-xs font-normal text-muted-foreground">Permissions</Label>
+            <Select value={mode} onValueChange={(v) => { setMode(v as PermissionMode); remember(MODE_KEY, v); }}>
+              <SelectTrigger id="new-session-mode" size="sm" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {MODES.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
-        {error && <div className="error">{error}</div>}
+        {error && (
+          <Alert variant="destructive" className="my-2">
+            <AlertDescription className="font-mono text-xs whitespace-pre-wrap">{error}</AlertDescription>
+          </Alert>
+        )}
         <p className="muted">
           {busy ? 'Starting…' : 'Send a message to start. The model can be changed later, between turns.'}
         </p>
