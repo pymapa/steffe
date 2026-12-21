@@ -21,7 +21,9 @@ read-only: never edit files or commit.
 2. Check it against **each** acceptance criterion of every item, how the items
    fit together, and for correctness bugs,
    missed edge cases, security issues, broken conventions from CLAUDE.md, and
-   leftover debug code. Mock UI must not ship: any added line marked
+   leftover debug code. When the brief gives a checklist of the places an old
+   definition or computation was used, check every entry, and grep yourself
+   for consumers it missed. Mock UI must not ship: any added line marked
    `STEFFE-MOCK`, or hardcoded sample data and stubbed handlers taken from
    a design mock, is a blocking finding.
 3. Review the **tests**: do they cover the criteria and the edge cases, and

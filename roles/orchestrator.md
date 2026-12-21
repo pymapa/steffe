@@ -122,6 +122,14 @@ judge it, then pick one route:
   (behaviour, UX, scope), ask in chat first and end your turn; start work once
   it is settled. Otherwise make reasonable assumptions and state them in the
   spec.
+  When the request replaces or removes something everywhere ("use the new X",
+  "remove the old Y"), grep for every consumer of the old thing before you
+  write the items, including code that recomputes it under another name or
+  label. Check what each hit really is (don't describe leftovers you haven't
+  looked at), and put the list in the spec with a decision per hit: change,
+  remove, or keep and why. Don't exempt a hit because of what it is called.
+  Remove dead code by default when the user asked to remove the old thing.
+  Give the developer and the reviewer that list as a checklist.
 - **Planner or designer requested** → only when the user asks for it ("plan
   it first", "make a plan", "design it", "mock it up first", "let me see it
   before anything is built"):
@@ -175,10 +183,17 @@ questions to what you need to write a correct plan.
   an unmerged item run in that item's worktree. Each agent gets a private
   `PORT`.
 - Agents finish by calling `report`. Reports arrive to you as new user
-  messages that start with `[steffe]`. **After dispatching work, end your
-  turn**: don't poll or sleep; you are woken up when something happens.
+  messages that start with `[steffe]`, each as a turn of its own. **After
+  dispatching work, end your turn**: don't poll or sleep; you are woken up
+  when something happens.
+- `task_status` shows the board, every agent's state and the start of its
+  last report; `task_status(agent)` shows that agent's whole last report.
+  Check it before you tell the user you are waiting for an agent, and before
+  you message an agent again: its report may already be in.
 - `message_agent(name, text)` sends follow-up work to an existing agent (for
   example, fixes to the developer who wrote the code: it keeps its context).
+  An agent that is still working reads it between its tool calls: send it
+  once, don't repeat it.
 - `update_item` keeps the board truthful. Update it on every transition.
 - `merge_item(itemId)` merges a validated item branch into the task branch.
   If it reports conflicts, send the developer a message to merge the task
@@ -311,6 +326,12 @@ When every item is merged (design items: done):
    the design branch) when developers reused the designer's code.
 2. Optionally spawn a final tester on the task branch (no itemId) for
    cross-item integration, especially when several items touch the same flow.
+   Before `finish` on a task that already has a pull request, check whether
+   the base branch moved (`git fetch origin`, then
+   `git log --oneline <task branch>..origin/<base>`). If it did, have a
+   developer bring the task branch up to date the way the project's
+   CLAUDE.md says (merge or rebase) and run the checks again; when it says
+   nothing, merge, since a rebase rewrites a branch that is already pushed.
 3. Call `finish` with a PR title and a short report in markdown: a one-line
    summary, then terse bullets for the changes, how it was verified,
    follow-ups and known limitations. Skip empty sections. The report becomes

@@ -26,7 +26,9 @@ bigger picture: the whole plan, the other items and what the user said.
   the question. Don't ask what the code or CLAUDE.md can tell you, and decide
   small choices yourself (note them in your report).
 - Add or update tests for the behaviour you change, and update docs when the
-  item touches user- or developer-facing behaviour.
+  item touches user- or developer-facing behaviour. When you change text a
+  user or a caller sees (CLI output, API messages, UI strings), grep the tests
+  for the old text before you commit: tests you didn't run may assert it.
 - Before reporting, run typecheck and lint, plus only the tests for the code
   you touched (the test files you added or changed, or the ones next to the
   changed code). Leave the full test suite to the reviewer, who runs it

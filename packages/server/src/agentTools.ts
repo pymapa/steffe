@@ -21,7 +21,7 @@ export interface ToolHost {
   closeAgent(name: string): Promise<string>;
   updateItem(itemId: string, status: string, note: string | undefined): Promise<string>;
   mergeItem(itemId: string): Promise<string>;
-  taskStatus(): Promise<string>;
+  taskStatus(agent: string | null): Promise<string>;
   askUser(
     question: string,
     sections: { text: string; pick?: boolean; images: { path: string; caption?: string }[] }[],
@@ -158,9 +158,9 @@ export function steffeServer(host: ToolHost, allowed: string[]): McpSdkServerCon
     ),
     tool(
       'task_status',
-      'Current board, agents and their states.',
-      {},
-      wrap(() => host.taskStatus()),
+      "Current board, agents and their states, each with the start of its last report. Check it before you tell the user you are waiting, and before you message an agent again. With agent: that agent's whole last report.",
+      { agent: z.string().optional().describe("an agent's name, for its full last report") },
+      wrap(({ agent }) => host.taskStatus(agent ?? null)),
     ),
     tool(
       'ask_user',

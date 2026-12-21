@@ -32,7 +32,11 @@ export class InputQueue implements AsyncIterable<SDKUserMessage> {
   private waiter: ((value: IteratorResult<SDKUserMessage>) => void) | null = null;
   private closed = false;
 
-  push(prompt: string, attachments: Attachment[] = []): void {
+  /**
+   * `later`: the CLI runs it as a turn of its own after the running one, instead of folding it
+   * into that turn between tool calls (where a long message is easy to miss).
+   */
+  push(prompt: string, attachments: Attachment[] = [], opts: { uuid?: string; later?: boolean } = {}): void {
     if (this.closed) throw new Error('input queue is closed');
     const content: SDKUserMessage['message']['content'] = attachments.length
       ? [
@@ -45,6 +49,8 @@ export class InputQueue implements AsyncIterable<SDKUserMessage> {
       type: 'user',
       message: { role: 'user', content },
       parent_tool_use_id: null,
+      ...(opts.uuid ? { uuid: opts.uuid as SDKUserMessage['uuid'] } : {}),
+      ...(opts.later ? { priority: 'later' as const } : {}),
     };
     if (this.waiter) {
       const w = this.waiter;

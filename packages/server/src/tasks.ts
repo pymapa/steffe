@@ -1273,7 +1273,8 @@ export class TaskManager {
     // finish leaves it running, and its turn end delivers the inbox).
     const finishing = this.finishing.has(task.id) || task.phase === 'finishing';
     if (!finishing && orch && (orch.status === 'idle' || orch.status === 'running' || orch.status === 'starting')) {
-      orch.send(text);
+      // A turn of its own after any running one: folded into a running turn, a report is easily missed.
+      orch.send(text, [], { later: true });
     } else {
       task.inbox.push(text);
       // Finished tasks have no live orchestrator to pick it up later (live tasks are resumed with their inbox).
@@ -1350,7 +1351,7 @@ export class TaskManager {
         }),
       updateItem: (itemId, status, note) => run((t) => this.updateItem(t, caller, itemId, status as WorkItemStatus, note)),
       mergeItem: (itemId) => run((t) => this.mergeItem(t, itemId)),
-      taskStatus: () => run((t) => this.statusText(t)),
+      taskStatus: (agent) => run((t) => (agent ? this.lastReportText(t, agent) : this.statusText(t))),
       askUser: (question, sections, links) =>
         run(async (t) => {
           if (t.phase === 'triage' || t.phase === 'planning') {
@@ -1579,6 +1580,7 @@ export class TaskManager {
     const body = answering
       ? `[from orchestrator] Answer to your question.\n\n${text}\n\nContinue your assignment and call mcp__steffe__report when it is done.`
       : `[from orchestrator]\n\n${text}\n\nWhen you are finished, call mcp__steffe__report again.`;
+    const midAssignment = agent.busy && !answering;
     // A new assignment (or one that continues after an answer) starts the check-in clock again.
     if (!agent.busy || answering) this.workingSince.delete(`${task.id}:${name}`);
     agent.pendingQuestion = null;
@@ -1591,6 +1593,9 @@ export class TaskManager {
       if (!agent.claudeSessionId) this.live.get(task.id)?.get(name)?.send(body);
     }
     agent.state = 'active';
+    if (midAssignment) {
+      return `Sent to ${name}, which is still working: it reads this between its tool calls. Don't send it again; its report will arrive as a [steffe] message (task_status shows where it stands).`;
+    }
     return `Sent to ${name}. Its report will arrive as a [steffe] message.`;
   }
 
@@ -1654,6 +1659,13 @@ export class TaskManager {
     return ` (waiting for its background command: ${s.backgroundTasks.map((b) => b.description).join('; ').slice(0, 200)})`;
   }
 
+  private lastReportText(task: Task, name: string): string {
+    const a = task.agents.find((x) => x.name === name);
+    if (!a) throw new Error(`no agent named ${name}`);
+    const who = `${a.name} (${a.role}${a.itemId ? `, item ${a.itemId}` : ''}, ${a.state}${a.busy ? ', working' : ''})`;
+    return a.lastReport ? `${who}. Last report:\n\n${a.lastReport}` : `${who} has not reported yet.`;
+  }
+
   private statusText(task: Task): string {
     const items = (task.plan?.items ?? []).map(
       (i) =>
@@ -1663,7 +1675,7 @@ export class TaskManager {
       .filter((a) => a.role !== 'orchestrator')
       .map(
         (a) =>
-          `- ${a.name} (${a.role}${a.itemId ? `, item ${a.itemId}` : ''}): ${a.state}${a.pendingQuestion ? `, WAITING FOR YOUR ANSWER: ${a.pendingQuestion.slice(0, 300)}` : a.state === 'queued' ? ', waiting for a free slot' : a.busy ? `, working${this.backgroundText(task, a)}` : ''}, ${Math.round(a.activeMs / 60_000)} min active${a.lastReport ? `\n  last report: ${a.lastReport.slice(0, 200)}` : ''}`,
+          `- ${a.name} (${a.role}${a.itemId ? `, item ${a.itemId}` : ''}): ${a.state}${a.pendingQuestion ? `, WAITING FOR YOUR ANSWER: ${a.pendingQuestion.slice(0, 300)}` : a.state === 'queued' ? ', waiting for a free slot' : a.busy ? `, working${this.backgroundText(task, a)}` : ''}, ${Math.round(a.activeMs / 60_000)} min active${a.lastReport ? `\n  last report: ${a.lastReport.length > 300 ? `${a.lastReport.slice(0, 300)}… (cut; task_status with agent "${a.name}" shows all of it)` : a.lastReport}` : ''}`,
       );
     return [
       `Task "${task.title}" is ${task.phase}. Branch ${task.branch} (base ${task.baseBranch}).`,

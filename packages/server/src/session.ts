@@ -10,6 +10,7 @@ import {
   type PermissionResult,
   type Query,
   type SDKMessage,
+  type SDKResultMessage,
 } from '@anthropic-ai/claude-agent-sdk';
 import { attachmentsDir } from './attachments.js';
 import type {
@@ -74,6 +75,9 @@ export interface BackgroundTask {
   description: string;
 }
 
+/** How long a turn that ended with sends still queued waits for the CLI to start the next one. */
+const NEXT_TURN_GRACE_MS = 60_000;
+
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
 function isInside(root: string, path: string): boolean {
@@ -121,6 +125,10 @@ export class ManagedSession {
   /** Entry id of the assistant message currently being streamed token-by-token. */
   private partialId: string | null = null;
   private partialText = '';
+  /** Sends no turn has consumed yet (by uuid): while there are any, a turn's end isn't the session going idle. */
+  private readonly unanswered = new Set<string>();
+  /** A turn ended with sends still unanswered: if no turn starts for them after all, go idle anyway. */
+  private nextTurnTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     readonly req: CreateSessionRequest,
@@ -198,14 +206,21 @@ export class ManagedSession {
     void this.consume();
   }
 
-  /** Attachments go straight to the SDK (files saved to disk as their path); the transcript only notes their names. */
-  send(prompt: string, attachments: Attachment[] = []): void {
+  /**
+   * Attachments go straight to the SDK (files saved to disk as their path); the transcript only notes their names.
+   * `later` (Steffe's own messages to an agent, such as reports to the orchestrator): never folded
+   * into a running turn, it gets a turn of its own once that one ends. The user's messages stay
+   * foldable, so they can steer a running turn.
+   */
+  send(prompt: string, attachments: Attachment[] = [], opts: { later?: boolean } = {}): void {
     if (this.status === 'ended' || this.status === 'error') {
       throw new Error(`session is ${this.status}`);
     }
     const shown = [prompt, ...attachments.map((a) => `📎 ${a.name}`)].filter(Boolean).join('\n');
     this.addEntry(localUserEntry(randomUUID(), shown));
-    this.input.push(prompt, attachments);
+    const uuid = randomUUID();
+    this.unanswered.add(uuid);
+    this.input.push(prompt, attachments, { uuid, later: opts.later });
     this.setStatus('running');
   }
 
@@ -247,6 +262,8 @@ export class ManagedSession {
   }
 
   close(): void {
+    if (this.nextTurnTimer) clearTimeout(this.nextTurnTimer);
+    this.nextTurnTimer = null;
     for (const p of this.pendingPermissions.values()) {
       p.resolve({ behavior: 'deny', message: 'session closed' });
     }
@@ -367,6 +384,8 @@ export class ManagedSession {
         // The CLI starts turns by itself too (a background command finished): show them as running.
         if (ev.type === 'message_start' && this.status === 'idle') this.setStatus('running');
         if (ev.type === 'message_start') {
+          if (this.nextTurnTimer) clearTimeout(this.nextTurnTimer);
+          this.nextTurnTimer = null;
           this.partialId = msg.uuid;
           this.partialText = '';
         } else if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta' && this.partialId) {
@@ -405,12 +424,32 @@ export class ManagedSession {
           this.addEntry(systemEntry(msg.uuid, `Turn ended with ${msg.subtype}: ${this.lastError}`));
         }
         this.partialId = null;
+        if (this.morePending(msg)) {
+          // A message arrived during the turn (an agent's report, say): the CLI runs it next, so
+          // the session isn't idle and its turn-end handling (nudges, no-report checks) would be wrong.
+          this.nextTurnTimer = setTimeout(() => {
+            this.nextTurnTimer = null;
+            if (this.status !== 'running') return;
+            this.unanswered.clear();
+            this.setStatus('idle');
+            this.agent?.onTurnEnd?.(this);
+          }, NEXT_TURN_GRACE_MS);
+          break;
+        }
         this.setStatus('idle');
         this.agent?.onTurnEnd?.(this);
         break;
       default:
         break;
     }
+  }
+
+  /** Drop the sends this turn consumed; true when some are still waiting for a turn of their own. */
+  private morePending(msg: SDKResultMessage): boolean {
+    const consumed = msg.user_message_uuids ?? (msg.user_message_uuid ? [msg.user_message_uuid] : null);
+    if (consumed) for (const u of consumed) this.unanswered.delete(u);
+    else this.unanswered.clear(); // an older CLI echoes nothing to go by
+    return this.unanswered.size > 0 || (msg.queued_turn_count ?? 0) > 0;
   }
 
   private addEntry(entry: TranscriptEntry): void {
